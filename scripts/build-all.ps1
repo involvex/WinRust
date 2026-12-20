@@ -3,7 +3,8 @@
 # Close a running plugin-launcher.exe first.
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot
+. "$PSScriptRoot\target-dir.ps1"
 & "$PSScriptRoot\build-plugins.ps1"
 Push-Location $root
 try { cargo build --release -p plugin-launcher; if ($LASTEXITCODE) { throw 'launcher build failed' } } finally { Pop-Location }
-Write-Host "done: $root\target\release\plugin-launcher.exe"
+Write-Host "done: $(Join-Path (Get-TargetDir $root) 'release\plugin-launcher.exe')"

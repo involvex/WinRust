@@ -8,6 +8,7 @@
 param([switch]$Undo)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot
+. "$PSScriptRoot\target-dir.ps1"
 $bin = "$env:LOCALAPPDATA\plugin-launcher\bin"
 $winlogon = 'HKCU\Software\Microsoft\Windows NT\CurrentVersion\Winlogon'
 $run = 'HKCU\Software\Microsoft\Windows\CurrentVersion\Run'
@@ -24,11 +25,12 @@ if ($Undo) {
     return
 }
 
+$release = Join-Path (Get-TargetDir $root) 'release'
 $src = @{
-    'rs-shell.exe'      = "$root\target\release\rs-shell.exe"
-    'rust-explorer.exe' = "$root\target\release\rust-explorer.exe"
-    'topbar.exe'        = "$root\target\release\topbar.exe"
-    'reshell.exe'       = "$root\target\release\reshell.exe"
+    'rs-shell.exe'      = Join-Path $release 'rs-shell.exe'
+    'rust-explorer.exe' = Join-Path $release 'rust-explorer.exe'
+    'topbar.exe'        = Join-Path $release 'topbar.exe'
+    'reshell.exe'       = Join-Path $release 'reshell.exe'
 }
 foreach ($k in $src.Keys) { if (-not (Test-Path $src[$k])) { throw "missing $($src[$k]): build it first (scripts\build-plugins.ps1)" } }
 New-Item -ItemType Directory $bin -Force | Out-Null

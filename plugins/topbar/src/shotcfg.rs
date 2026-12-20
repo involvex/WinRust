@@ -281,8 +281,8 @@ mod tests {
         let c = parse("url = https://x.test/u?n=%name\nfile_field = fileToUpload\nfield.userhash = @C:\\secret");
         let (a, stdin) = upload(&c, "a b.png", "image/png", b"PNG").unwrap();
         assert!(a.windows(2).any(|w| w == ["--form-string", "userhash=@C:\\secret"])); // never read as a file
-        assert!(a.contains(&"fileToUpload=@-;filename=\"a b.png\";type=image/png".to_string()));
-        assert!(a.contains(&"https://x.test/u?n=a%20b.png".to_string()));
+        assert!(a.iter().any(|i| i == "fileToUpload=@-;filename=\"a b.png\";type=image/png"));
+        assert!(a.iter().any(|i| i == "https://x.test/u?n=a%20b.png"));
         assert_eq!(stdin, b"PNG");
         assert!(upload(&parse("url = file:///c:/x"), "a", "image/png", b"").is_err());
         assert!(upload(&parse("url = https://x.test\nmethod = DELETE"), "a", "image/png", b"").is_err());

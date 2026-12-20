@@ -6,6 +6,7 @@
 param([Parameter(Mandatory)][string]$Version, [string]$Notes)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot
+. "$PSScriptRoot\target-dir.ps1"
 Set-Location $root
 if ($Version -notmatch '^v\d+\.\d+\.\d+$') { throw 'version must look like v0.2.0' }
 # the installer shows its own version (CARGO_PKG_VERSION) and compares it with the latest release
@@ -19,14 +20,15 @@ $dir = Join-Path $env:TEMP "winrust-release-$Version"
 if (Test-Path $dir) { Remove-Item $dir -Recurse -Force }
 New-Item -ItemType Directory $dir | Out-Null
 $exe = Join-Path $dir 'WinRust.exe'
-Copy-Item "$root\target\release\plugin-launcher.exe" $exe -Force
+$release = Join-Path (Get-TargetDir $root) 'release'
+Copy-Item (Join-Path $release 'plugin-launcher.exe') $exe -Force
 $sha = { param($p) (Get-FileHash $p -Algorithm SHA256).Hash.ToLower() }
 # manifest names are the payload.txt names; the asset gets dots for spaces (GitHub would rename it that way anyway)
 $lines = @('winrust-manifest 1', "version $Version", "$(& $sha $exe) WinRust.exe")
 # only WinRust.exe is attached (the plugins ride inside it); the manifest lists it alone, which the auto-updater accepts
 $manifest = Join-Path $dir 'manifest.txt'
 [IO.File]::WriteAllText($manifest, ($lines -join "`n") + "`n", (New-Object Text.UTF8Encoding $false))
-& "$root\target\release\winrust-sign.exe" sign $manifest (Join-Path $dir 'manifest.sig')
+& (Join-Path $release 'winrust-sign.exe') sign $manifest (Join-Path $dir 'manifest.sig')
 if ($LASTEXITCODE) { throw 'signing failed: is the key in %USERPROFILE%\.winrust\update-signing.key?' }
 $assets = @(Get-ChildItem $dir | ForEach-Object FullName)
 & "$PSScriptRoot\publish.ps1" -Message "Release $Version"

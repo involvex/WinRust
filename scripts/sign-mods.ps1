@@ -5,6 +5,7 @@
 param([Parameter(Mandatory)][string[]]$Files)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
+. "$PSScriptRoot\target-dir.ps1"
 $mods = Join-Path $root 'mods'
 $list = Join-Path $mods 'verified.txt'
 cargo build --release -p winrust-sign --manifest-path (Join-Path $root 'Cargo.toml'); if ($LASTEXITCODE) { throw 'winrust-sign build failed' }
@@ -24,6 +25,6 @@ foreach ($f in $Files) {
 }
 $lines = $map.Keys | Where-Object { Test-Path (Join-Path $mods $_) } | Sort-Object | ForEach-Object { "$($map[$_]) $_" }
 [IO.File]::WriteAllText($list, "winrust-mods 1`n" + (($lines -join "`n") + "`n"), (New-Object Text.UTF8Encoding $false))
-& (Join-Path $root 'target\release\winrust-sign.exe') sign $list (Join-Path $mods 'verified.sig')
+& (Join-Path (Get-TargetDir $root) 'release\winrust-sign.exe') sign $list (Join-Path $mods 'verified.sig')
 if ($LASTEXITCODE) { throw 'signing failed (no key?)' }
 "signed: mods\verified.txt, mods\verified.sig. Commit both together with the mod."

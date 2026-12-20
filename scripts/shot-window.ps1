@@ -5,8 +5,11 @@
 param([Parameter(Mandatory)][ValidateSet('rust-settings', 'rust-explorer', 'wintools', 'photoview', 'wiztree')][string]$Name,
     [Parameter(Mandatory)][string]$Png, [Parameter(ValueFromRemainingArguments)][string[]]$Rest)
 $ErrorActionPreference = 'Stop'
-Set-Location (Split-Path $PSScriptRoot)
+$root = Split-Path $PSScriptRoot
+Set-Location $root
+. "$PSScriptRoot\target-dir.ps1"
 cargo build -q -p $Name; if ($LASTEXITCODE) { exit 1 }
+$debugDir = Join-Path (Get-TargetDir $root) 'debug'
 Add-Type -AssemblyName System.Drawing
 Add-Type 'using System; using System.Runtime.InteropServices; public static class Shot {
     [StructLayout(LayoutKind.Sequential)] public struct RECT { public int L, T, R, B; }
@@ -14,7 +17,7 @@ Add-Type 'using System; using System.Runtime.InteropServices; public static clas
     [DllImport("user32.dll")] public static extern bool PrintWindow(IntPtr h, IntPtr dc, uint flags);
     [DllImport("user32.dll")] public static extern bool SetProcessDPIAware(); }'
 [void][Shot]::SetProcessDPIAware()
-$start = @{ FilePath = "target\debug\$Name.exe"; PassThru = $true }
+$start = @{ FilePath = (Join-Path $debugDir "$Name.exe"); PassThru = $true }
 if ($Rest) { $start.ArgumentList = $Rest }
 $p = Start-Process @start
 try {

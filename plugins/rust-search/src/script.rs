@@ -1005,9 +1005,9 @@ mod tests {
         assert_eq!(rows, vec![("one".into(), "".into(), "copy:one".into()), ("two".into(), "".into(), "open:https://x.org".into())]);
         assert!(Script::rows(s.call(&s.search[0], ("b".to_string(),)).unwrap()).is_empty());
         let log = h.log();
-        assert!(log.contains(&"copy 2026-11-29 12:34:56".to_string()));
-        assert!(log.contains(&"say WinRust: hi 2 clip".to_string()), "{log:?}");
-        assert!(log.contains(&"win 9 snap left [0, 0, 0, 0]".to_string()));
+        assert!(log.iter().any(|i| i == "copy 2026-11-29 12:34:56"));
+        assert!(log.iter().any(|i| i == "say WinRust: hi 2 clip"), "{log:?}");
+        assert!(log.iter().any(|i| i == "win 9 snap left [0, 0, 0, 0]"));
     }
 
     #[test]

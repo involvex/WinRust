@@ -20,8 +20,9 @@ the installer embeds them (`build.rs`) and does not compile with an empty payloa
 | Only the plugins | `scripts\build-plugins.ps1` |
 | Only the installer (needs a filled `payload\`) | `cargo build --release -p plugin-launcher` |
 
-Every workspace exe lands in `target\release`. Close a running `plugin-launcher.exe` before rebuilding. The embedded exe list is
-`payload.txt`.
+By default every workspace exe lands in `target\release`. The scripts resolve Cargo's actual target directory through
+`scripts\target-dir.ps1` (`cargo metadata`), so a global `CARGO_TARGET_DIR` or `build.target-dir` works too. Close a running
+`plugin-launcher.exe` before rebuilding. The embedded exe list is `payload.txt`.
 
 ## Tests
 

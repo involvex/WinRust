@@ -191,7 +191,7 @@ mod tests {
         let acts = |q: &str| answers(q, &[], Vec::new).iter().filter_map(|r| split(r).map(|x| x.3.to_string())).collect::<Vec<_>>();
         assert_eq!(acts("mods")[0], "store");
         assert_eq!(acts("магазин")[0], "store");
-        assert!(!acts("modem").contains(&"store".to_string()), "only the whole word opens the store");
+        assert!(!acts("modem").iter().any(|i| i == "store"), "only the whole word opens the store");
         assert_eq!(store_act("moddel:v:a.rhai"), Some((false, true, "a.rhai")));
         assert_eq!(store_act("run:x"), None);
     }

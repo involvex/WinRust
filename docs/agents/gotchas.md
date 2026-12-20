@@ -51,6 +51,13 @@ shell disables `explorer.exe`. Running them to "try a change" changes the user's
 down, chrome-rs catches panics per page). The workspace profile is `panic = "abort"`. They have their own `target\` and `Cargo.lock`.
 `vendor/rust-glass` is a third project. A workspace-wide `cargo test` does not cover them: use `scripts\check.ps1`.
 
+## CARGO_TARGET_DIR moves the build output
+
+A global `CARGO_TARGET_DIR` (User or Machine environment variable) or `build.target-dir` in `~/.cargo/config.toml` sends
+every exe to that folder instead of `target\release` and `plugins\rust-search\target\release`. `payload.txt` still names
+the default layout, so the scripts ask Cargo for the real directory with `scripts\target-dir.ps1` (`cargo metadata`). Any new
+script that copies or runs a built exe must use it too, not a hardcoded `target\release`.
+
 ## Formatting
 
 Code is hand-formatted and `rustfmt.toml` disables `cargo fmt`. Do not reformat files: match the neighbouring lines. Lints that the
