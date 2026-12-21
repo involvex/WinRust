@@ -281,7 +281,7 @@ pub(crate) unsafe fn sync() {
         SetThreadDpiAwarenessContext(ctx);
         BARS.set(made);
         for (w, _) in bars() {
-            crate::dnd::register(w, true);
+            crate::drop_target::install(w);
         }
     }
     for (w, m) in bars() {
@@ -340,7 +340,7 @@ pub(crate) unsafe fn invalidate() {
 /// Removes the bars and gives their strips back.
 pub(crate) unsafe fn release() {
     for (w, _) in BARS.take() {
-        crate::dnd::unregister(w);
+        crate::drop_target::uninstall(w);
         DestroyWindow(w);
     }
     restore_work_areas();
@@ -367,8 +367,8 @@ fn row(w: i32, n: i32, gap: i32, min: i32, max: i32, side: i32, left: bool) -> (
 /// (smallest, largest compact, largest labeled) button width in never-combine mode: the main bar's (`buttons::layout`),
 /// so both follow the chosen bar size.
 fn limits() -> (i32, i32, i32) {
-    let s = i18n::style::bar_size() as usize % 3;
-    (sc(16), sc(44 + [-6, 0, 8][s] + crate::spacing_delta()), sc(160 + [-12, 0, 20][s]))
+    let s = i18n::style::bar_size() as usize % 4;
+    (sc(16), sc(44 + [-6, 0, 8, -12][s] + crate::spacing_delta()), sc(160 + [-12, 0, 20, -24][s]))
 }
 
 /// The right group's width: the clock, the chevron and the `kept` tray icons this monitor shows (what `tray_x` draws).
@@ -532,7 +532,7 @@ unsafe fn hit(w: HWND, x: i32) -> i32 {
     slots(r.right, &list, n_icons).iter().enumerate().find(|&(_, &(sx, sw))| x >= sx && x < sx + sw).map_or(NONE, |(idx, _)| list[idx] as i32)
 }
 
-/// `hit` for where the pointer is right now: a drag over the bar sends it no mouse messages (dnd.rs).
+/// `hit` for where the pointer is right now: a drag over the bar sends it no mouse messages (drop_target.rs).
 pub(super) unsafe fn button_at_cursor(hwnd: HWND) -> i32 {
     at_monitor(hwnd, || {
         let mut p = POINT { x: 0, y: 0 };
@@ -574,7 +574,7 @@ unsafe fn paint(hwnd: HWND) {
             let away = crate::opt(crate::Opt::OwnMonitor) != 0 && b.mon == 0;
             let labeled = crate::uncombine() && i > 0 && !away && !b.wins.is_empty() && bw > sc(60);
             let act = !away && b.wins.contains(&fg);
-            let att = !act && FLASH.with_borrow(|f| b.wins.iter().any(|w| f.contains(w)));
+            let att = !act && flash_phase() && flashing_in(&b.wins);
             if att {
                 fill(dc, r, mix(pal().bg, pal().accent, 0.4), sc(8));
             } else if act {
@@ -585,12 +585,7 @@ unsafe fn paint(hwnd: HWND) {
                 fill(dc, r, mix(pal().bg, pal().text, 0.05), sc(8));
             }
             if i == 0 {
-                // four tiles, about as large as the app icons
-                let (t, g, cx) = (sc(10), sc(2).max(1), (r.left + r.right) / 2);
-                for (dx, dy) in [(-1, -1), (0, -1), (-1, 0), (0, 0)] {
-                    let (px, py) = (cx + if dx < 0 { -t - g } else { g }, mid + if dy < 0 { -t - g } else { g });
-                    fill(dc, RECT { left: px, top: py, right: px + t, bottom: py + t }, pal().accent, sc(3));
-                }
+                crate::paint::start_logo(dc, r, 0.0, 0.0);
                 continue;
             }
             let ic = match b.pin {
@@ -750,7 +745,7 @@ unsafe fn right_click(hwnd: HWND, x: i32) {
 
 unsafe extern "system" fn proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
     let x = (lp & 0xffff) as i16 as i32;
-    if matches!(msg, WM_LBUTTONDOWN | WM_LBUTTONUP) { dnd::bar_press(msg == WM_LBUTTONDOWN); }
+    if matches!(msg, WM_LBUTTONDOWN | WM_LBUTTONUP) { drop_target::bar_press(msg == WM_LBUTTONDOWN); } // a held click of our own is no file drag
     // the pointer's x is in this bar's real pixels: the buttons are looked up at its monitor's own scale
     let over = || at_monitor(hwnd, || hit(hwnd, x));
     match msg {

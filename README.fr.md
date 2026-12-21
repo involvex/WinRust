@@ -6,9 +6,9 @@
 
 <p align="center">
   <a href="https://winrust.dev"><img src="https://img.shields.io/badge/website-winrust.dev-B7410E?style=for-the-badge" alt="Site officiel : winrust.dev"></a>
-  <a href="https://github.com/Lemxy/WinRust/releases/latest"><img src="https://img.shields.io/github/v/release/Lemxy/WinRust?style=for-the-badge&logo=github&label=release&color=B7410E" alt="Latest release"></a>
-  <a href="https://github.com/Lemxy/WinRust/releases"><img src="https://img.shields.io/github/downloads/Lemxy/WinRust/total?style=for-the-badge&label=downloads&color=0078D4" alt="Downloads"></a>
-  <a href="https://github.com/Lemxy/WinRust/actions/workflows/build.yml"><img src="https://img.shields.io/github/actions/workflow/status/Lemxy/WinRust/build.yml?branch=main&style=for-the-badge&logo=githubactions&logoColor=white&label=build" alt="Build"></a>
+  <a href="https://github.com/The-Rustceeans/WinRust/releases/latest"><img src="https://img.shields.io/github/v/release/The-Rustceeans/WinRust?style=for-the-badge&logo=github&label=release&color=B7410E" alt="Latest release"></a>
+  <a href="https://github.com/The-Rustceeans/WinRust/releases"><img src="https://img.shields.io/github/downloads/The-Rustceeans/WinRust/total?style=for-the-badge&label=downloads&color=0078D4" alt="Downloads"></a>
+  <a href="https://github.com/The-Rustceeans/WinRust/actions/workflows/build.yml"><img src="https://img.shields.io/github/actions/workflow/status/The-Rustceeans/WinRust/build.yml?branch=main&style=for-the-badge&logo=githubactions&logoColor=white&label=build" alt="Build"></a>
   <a href="https://discord.gg/5H4r7kBsxP"><img src="https://img.shields.io/badge/Discord-join-5865F2?style=for-the-badge&logo=discord&logoColor=white" alt="Discord"></a>
 </p>
 <p align="center">
@@ -16,12 +16,12 @@
   <img src="https://img.shields.io/badge/made%20with-Rust-B7410E?style=flat-square&logo=rust&logoColor=white" alt="Rust">
   <img src="https://img.shields.io/badge/no-.NET%20%C2%B7%20Electron-6E5494?style=flat-square" alt="No .NET, no Electron">
   <img src="https://img.shields.io/badge/license-MIT%20%7C%20Apache--2.0-555?style=flat-square" alt="License">
-  <a href="https://github.com/Lemxy/WinRust/stargazers"><img src="https://img.shields.io/github/stars/Lemxy/WinRust?style=flat-square&logo=github&color=E3B341" alt="Stars"></a>
+  <a href="https://github.com/The-Rustceeans/WinRust/stargazers"><img src="https://img.shields.io/github/stars/The-Rustceeans/WinRust?style=flat-square&logo=github&color=E3B341" alt="Stars"></a>
 </p>
 
 <p align="center">
   <a href="https://winrust.dev"><b>Site</b></a> ·
-  <a href="https://github.com/Lemxy/WinRust/releases/latest"><b>Télécharger WinRust.exe</b></a> ·
+  <a href="https://github.com/The-Rustceeans/WinRust/releases/latest"><b>Télécharger WinRust.exe</b></a> ·
   <a href="#installation">Installation</a> ·
   <a href="#composants-installés">Composants</a> ·
   <a href="#banc-dessai">Banc d’essai</a> ·
@@ -36,7 +36,7 @@
 > [!WARNING]
 > **À lire avant toute chose.** WinRust désactive Windows Search, masque la barre des tâches et peut désactiver Explorer comme shell. L’exécutable n’est pas signé : SmartScreen affichera un avertissement. L’installateur tente d’abord de créer un point de restauration (uniquement si la protection du système est activée, au plus un par 24 heures) ; essayez d’abord le programme sur une machine de test ou virtuelle.
 >
-> **Site officiel : [winrust.dev](https://winrust.dev).** Téléchargez uniquement depuis [GitHub Releases](https://github.com/Lemxy/WinRust/releases) ; `winrust.com` ne nous appartient pas.
+> **Site officiel : [winrust.dev](https://winrust.dev).** Téléchargez uniquement depuis [GitHub Releases](https://github.com/The-Rustceeans/WinRust/releases) ; `winrust.com` ne nous appartient pas.
 
 > [!NOTE]
 > [winrust.dev](https://winrust.dev) est en ligne et reçoit ses dernières retouches.
@@ -93,7 +93,7 @@
 
 ## Installation
 
-1. Téléchargez `WinRust.exe` depuis la [dernière version](https://github.com/Lemxy/WinRust/releases/latest) (Windows 10/11, x64).
+1. Téléchargez `WinRust.exe` depuis la [dernière version](https://github.com/The-Rustceeans/WinRust/releases/latest) (Windows 10/11, x64).
 2. Exécutez-le en tant qu’administrateur.
 3. Choisissez **Recommended** et cliquez sur **Install** : analyse de disque, visionneuse de photos et Paramètres ; rien dans Windows n’est remplacé ni supprimé. Ou choisissez **Choose yourself** pour le reste. Sa liste a quatre sections : **Shell** (la barre et le remplacement d’Explorer), **Replacements for Windows programs** (recherche, Gestionnaire des tâches, Bloc-notes, Calculatrice…), **Apps that change nothing in Windows** et **Windows clean-up**. Elle part de l’état actuel du système : cochez ce que vous voulez, décochez un composant installé pour le supprimer. L’installation respecte l’ordre requis ; l’échec ou l’omission d’un composant n’empêche pas les autres, et la dernière page affiche le résultat de chacun.
 
@@ -154,7 +154,7 @@ Si l’installateur indique qu’un fichier a été supprimé, c’est l’antiv
 | **photoview** | Visionneuse photo rapide. | Ajouté à « Ouvrir avec » (ne devient pas l’application par défaut). |
 | **wintools** | Bloc-notes, calculatrice, éditeur du Registre, Observateur d’événements, Gestionnaire de périphériques, Gestion des disques, lecteur multimédia et notifications propres. Gestion des disques ne formate, redimensionne, crée ou supprime que les volumes non système ; les notifications n’affichent que les siennes. | Suit le style WinRust choisi. Remplace Bloc-notes, Calculatrice, regedit, Observateur d’événements, Gestionnaire de périphériques, Gestion des disques et Lecteur Windows Media via IFEO ; la désinstallation les restaure. |
 | **rust-settings** | Paramètres en Rust : affichage (résolution, fréquence), son (volume), plan d’alimentation et espace disque, volume par application et choix de périphérique, éclairage nocturne, disposition des écrans par glisser-déposer, cartes réseau, Wi-Fi sur chaque adaptateur (mot de passe ou 802.1X), VPN et proxy, point d’accès mobile (nom, mot de passe), Bluetooth, applications, Windows Update, nettoyage du disque, thème, aperçu des raccourcis, À propos. La page **Menu contextuel** désactive de façon réversible les ajouts de programmes (effet au redémarrage du gestionnaire de fichiers). Transfert Bluetooth, données reçues/envoyées par adaptateur, applications avec taille et date d’installation. La page **Sécurité** indique l’état de l’antivirus et du pare-feu, lance une analyse rapide, complète ou d’un dossier, met à jour les définitions et liste les détections récentes ainsi que l’état de SmartScreen, de l’intégrité de la mémoire, du démarrage sécurisé et du TPM ; la désactivation de la protection ouvre la fenêtre de Windows. **Fonds animés :** la page Personnalisation liste vos vidéos abonnées dans Wallpaper Engine et en joue une derrière les icônes (par écran, avec volume, vitesse, remplir ou ajuster, pause en jeu et en plein écran) ; les scènes et les fonds web ne sont pas joués. Vos propres vidéos aussi (**Ajouter une vidéo…**). | Aucun changement hormis le fichier et un raccourci. Win+I et les menus de la barre ouvrent cette fenêtre plutôt que Paramètres Windows (quelques pages rares ouvrent encore celles du système). |
-| **rust-shortcuts** | Paramètres des raccourcis (`WinRust Shortcuts` dans le menu Démarrer) : afficher et personnaliser les raccourcis globaux et internes des 6 outils WinRust du registre (`rust-search`, `topbar`, `rust-explorer`, `rtaskmgr-win32`, `photoview`, `wiztree`), avec enregistrement de touches, détection de conflits, rechargement en direct et réinitialisation. Exclus volontairement de `%APPDATA%\WinRust\shortcuts.txt` : touches standard Windows / boîtes de dialogue / shell (`Ctrl+C`/`X`/`V`/`A`, `Échap`, `Shift+Suppr`, `Alt+Tab`, `Win+1..9`, etc.), `wintools`, `rust-settings`, `chrome-rs` et les raccourcis des mods `rust-search`. | Aucun changement hormis le fichier, un raccourci et `%APPDATA%\WinRust\shortcuts.txt`. |
+| **rust-shortcuts** | Paramètres des raccourcis (`WinRust Shortcuts` dans le menu Démarrer) : afficher et personnaliser les raccourcis globaux et internes des 6 outils WinRust du registre (`rust-search`, `topbar`, `rust-explorer`, `rtaskmgr-win32`, `photoview`, `wiztree`), avec enregistrement de touches, détection de conflits, rechargement en direct et réinitialisation. Exclus volontairement de `%APPDATA%\WinRust\shortcuts.txt` : touches standard Windows / boîtes de dialogue / shell (`Ctrl+C`/`X`/`V`/`A`, `Échap`, `Shift+Suppr`, `Alt+Tab`, `Win+1..9`, etc.), `wintools`, `rust-settings` et les raccourcis des mods `rust-search`. | Aucun changement hormis le fichier, un raccourci et `%APPDATA%\WinRust\shortcuts.txt`. |
 | **debloat** | Désactive télémétrie, diagnostics, Copilot, Recall, publicités de Démarrer et exécution d’Edge en arrière-plan. | Services et stratégies du Registre ; valeurs précédentes sauvegardées et restaurées à la désinstallation. **Ligne de commande uniquement :** `install debloat --yes`. |
 | **purge** | Supprime les applications préinstallées comme Tiny11 : Clipchamp, News, Weather, superpositions Xbox, Teams, Cortana, Widgets, Skype et autres, ainsi que les tâches de télémétrie. | **IRRÉVERSIBLE, sans annulation.** Applications retirées pour tous les utilisateurs et de l’image ; Store, Paramètres, Démarrer et runtimes conservés. Lancez d’abord `purge.exe` : il ne fait qu’afficher la liste. **Ligne de commande uniquement :** `install purge --yes` (OneDrive et Edge : `purge.exe --apply --onedrive --edge`). |
 
@@ -255,18 +255,18 @@ Changements : la barre suit les événements de fenêtres au lieu de les énumé
 </p>
 <p align="center">Questions, aide, idées et configurations : échangez avec les autres utilisateurs et le développeur, en anglais et en russe.</p>
 
-- **Un bug ou une idée de fonctionnalité ?** [Ouvrez une issue](https://github.com/Lemxy/WinRust/issues/new). Indiquez votre version de Windows et les modules installés ; si l’installateur est concerné, joignez la fin de `%ProgramData%\plugin-launcher\install.log`. Anglais ou russe, les deux conviennent.
+- **Un bug ou une idée de fonctionnalité ?** [Ouvrez une issue](https://github.com/The-Rustceeans/WinRust/issues/new). Indiquez votre version de Windows et les modules installés ; si l’installateur est concerné, joignez la fin de `%ProgramData%\plugin-launcher\install.log`. Anglais ou russe, les deux conviennent.
 - **Les pull requests sont les bienvenues.** Une correction ou une fonctionnalité par PR, compilée et testée (`cargo test --workspace`). Les grandes PR mêlant de nombreux changements sont difficiles à relire et seront fermées.
 - **Les traductions** sont dans le code : macros `t!` / `tf!` dans `common/`. Pour une nouvelle langue, ajoutez-la là et traduisez chaque texte.
 
 ## Historique des étoiles
 
 <p align="center">
-  <a href="https://star-history.com/#Lemxy/WinRust&amp;Date">
+  <a href="https://star-history.com/#The-Rustceeans/WinRust&amp;Date">
     <picture>
-      <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=Lemxy/WinRust&amp;type=Date&amp;theme=dark">
-      <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/svg?repos=Lemxy/WinRust&amp;type=Date">
-      <img alt="Graphique de l’historique des étoiles de Lemxy/WinRust" src="https://api.star-history.com/svg?repos=Lemxy/WinRust&amp;type=Date" width="100%">
+      <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=The-Rustceeans/WinRust&amp;type=Date&amp;theme=dark">
+      <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/svg?repos=The-Rustceeans/WinRust&amp;type=Date">
+      <img alt="Graphique de l’historique des étoiles de The-Rustceeans/WinRust" src="https://api.star-history.com/svg?repos=The-Rustceeans/WinRust&amp;type=Date" width="100%">
     </picture>
   </a>
 </p>
@@ -275,8 +275,8 @@ Changements : la barre suit les événements de fenêtres au lieu de les énumé
 
 <p align="center">Merci à toutes les personnes qui font vivre WinRust.</p>
 <p align="center">
-  <a href="https://github.com/Lemxy/WinRust/graphs/contributors">
-    <img src="https://contrib.rocks/image?repo=Lemxy/WinRust" alt="Contributeurs de WinRust">
+  <a href="https://github.com/The-Rustceeans/WinRust/graphs/contributors">
+    <img src="https://contrib.rocks/image?repo=The-Rustceeans/WinRust" alt="Contributeurs de WinRust">
   </a>
 </p>
 
@@ -336,7 +336,7 @@ payload.txt     exécutables intégrés à l’installateur et emplacement de so
 payload/        exécutables après compilation (hors git)
 scripts/        compilation, mise à jour, publication
 ```
-Tout est dans un espace de travail Cargo (un `Cargo.lock`, tous les exécutables dans `target\release`). `plugins/rust-search` et `plugins/chrome-rs` se compilent séparément car ils ont besoin de `panic = "unwind"` (voir `Cargo.toml`).
+Tout est dans un espace de travail Cargo (un `Cargo.lock`, tous les exécutables dans `target\release`). `plugins/rust-search` se compile séparément car il a besoin de `panic = "unwind"` (voir `Cargo.toml`).
 
 ### Ajouter une langue
 
@@ -399,5 +399,5 @@ Sous licence au choix, [MIT](LICENSE-MIT) ou [Apache-2.0](LICENSE-APACHE).
 
 <p align="center">
   <img src="assets/logo.svg" alt="" width="42"><br>
-  <sub>Fait avec Rust · <a href="https://winrust.dev">winrust.dev</a> · <a href="https://discord.gg/5H4r7kBsxP">Discord</a> · <a href="https://github.com/Lemxy/WinRust/issues/new">Signaler un bug</a> · Ajoutez une étoile si WinRust vous aide</sub>
+  <sub>Fait avec Rust · <a href="https://winrust.dev">winrust.dev</a> · <a href="https://discord.gg/5H4r7kBsxP">Discord</a> · <a href="https://github.com/The-Rustceeans/WinRust/issues/new">Signaler un bug</a> · Ajoutez une étoile si WinRust vous aide</sub>
 </p>

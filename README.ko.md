@@ -6,9 +6,9 @@
 
 <p align="center">
   <a href="https://winrust.dev"><img src="https://img.shields.io/badge/website-winrust.dev-B7410E?style=for-the-badge" alt="공식 웹사이트: winrust.dev"></a>
-  <a href="https://github.com/Lemxy/WinRust/releases/latest"><img src="https://img.shields.io/github/v/release/Lemxy/WinRust?style=for-the-badge&logo=github&label=release&color=B7410E" alt="Latest release"></a>
-  <a href="https://github.com/Lemxy/WinRust/releases"><img src="https://img.shields.io/github/downloads/Lemxy/WinRust/total?style=for-the-badge&label=downloads&color=0078D4" alt="Downloads"></a>
-  <a href="https://github.com/Lemxy/WinRust/actions/workflows/build.yml"><img src="https://img.shields.io/github/actions/workflow/status/Lemxy/WinRust/build.yml?branch=main&style=for-the-badge&logo=githubactions&logoColor=white&label=build" alt="Build"></a>
+  <a href="https://github.com/The-Rustceeans/WinRust/releases/latest"><img src="https://img.shields.io/github/v/release/The-Rustceeans/WinRust?style=for-the-badge&logo=github&label=release&color=B7410E" alt="Latest release"></a>
+  <a href="https://github.com/The-Rustceeans/WinRust/releases"><img src="https://img.shields.io/github/downloads/The-Rustceeans/WinRust/total?style=for-the-badge&label=downloads&color=0078D4" alt="Downloads"></a>
+  <a href="https://github.com/The-Rustceeans/WinRust/actions/workflows/build.yml"><img src="https://img.shields.io/github/actions/workflow/status/The-Rustceeans/WinRust/build.yml?branch=main&style=for-the-badge&logo=githubactions&logoColor=white&label=build" alt="Build"></a>
   <a href="https://discord.gg/5H4r7kBsxP"><img src="https://img.shields.io/badge/Discord-join-5865F2?style=for-the-badge&logo=discord&logoColor=white" alt="Discord"></a>
 </p>
 <p align="center">
@@ -16,12 +16,12 @@
   <img src="https://img.shields.io/badge/made%20with-Rust-B7410E?style=flat-square&logo=rust&logoColor=white" alt="Rust">
   <img src="https://img.shields.io/badge/no-.NET%20%C2%B7%20Electron-6E5494?style=flat-square" alt="No .NET, no Electron">
   <img src="https://img.shields.io/badge/license-MIT%20%7C%20Apache--2.0-555?style=flat-square" alt="License">
-  <a href="https://github.com/Lemxy/WinRust/stargazers"><img src="https://img.shields.io/github/stars/Lemxy/WinRust?style=flat-square&logo=github&color=E3B341" alt="Stars"></a>
+  <a href="https://github.com/The-Rustceeans/WinRust/stargazers"><img src="https://img.shields.io/github/stars/The-Rustceeans/WinRust?style=flat-square&logo=github&color=E3B341" alt="Stars"></a>
 </p>
 
 <p align="center">
   <a href="https://winrust.dev"><b>웹사이트</b></a> ·
-  <a href="https://github.com/Lemxy/WinRust/releases/latest"><b>WinRust.exe 다운로드</b></a> ·
+  <a href="https://github.com/The-Rustceeans/WinRust/releases/latest"><b>WinRust.exe 다운로드</b></a> ·
   <a href="#설치">설치</a> ·
   <a href="#설치되는-구성-요소">설치되는 구성 요소</a> ·
   <a href="#벤치마크">벤치마크</a> ·
@@ -36,7 +36,7 @@
 > [!WARNING]
 > **먼저 확인하세요.** WinRust는 Windows Search를 끄고 작업 표시줄을 숨기며, 파일 탐색기를 셸에서 제외할 수 있습니다. 실행 파일은 코드 서명되지 않아 SmartScreen 경고가 표시될 수 있습니다. 설치 프로그램은 먼저 복원 지점 생성을 시도하지만(시스템 보호가 켜져 있을 때만, 24시간에 최대 한 번), 먼저 테스트용 PC나 가상 머신에서 사용해 보세요.
 >
-> **공식 웹사이트: [winrust.dev](https://winrust.dev).** [GitHub Releases](https://github.com/Lemxy/WinRust/releases)에서만 다운로드하세요. `winrust.com`은 공식 사이트가 아닙니다.
+> **공식 웹사이트: [winrust.dev](https://winrust.dev).** [GitHub Releases](https://github.com/The-Rustceeans/WinRust/releases)에서만 다운로드하세요. `winrust.com`은 공식 사이트가 아닙니다.
 
 > [!NOTE]
 > [winrust.dev](https://winrust.dev)은 공개되어 있으며 마지막 마무리 작업을 진행 중입니다.
@@ -93,7 +93,7 @@
 
 ## 설치
 
-1. [최신 릴리스](https://github.com/Lemxy/WinRust/releases/latest)에서 `WinRust.exe`를 다운로드합니다 (Windows 10/11, x64).
+1. [최신 릴리스](https://github.com/The-Rustceeans/WinRust/releases/latest)에서 `WinRust.exe`를 다운로드합니다 (Windows 10/11, x64).
 2. 관리자 권한으로 실행합니다.
 3. **Recommended**를 선택하고 **Install**을 누릅니다. 디스크 분석, 사진 뷰어, 설정이 설치되며 Windows의 어떤 것도 대체하거나 제거하지 않습니다. 나머지는 **Choose yourself**에서 고르세요. 목록은 **Shell**(작업 표시줄과 파일 탐색기 대체), **Replacements for Windows programs**(검색, 작업 관리자, 메모장, 계산기 등), **Apps that change nothing in Windows**, **Windows clean-up**의 네 구역으로 나뉩니다. 처음에는 현재 시스템 상태대로 체크되어 있습니다. 원하는 항목을 체크하고, 설치된 항목의 체크를 해제하면 제거됩니다. 구성 요소는 올바른 순서로 설치되며, 하나가 실패하거나 건너뛰어도 나머지 설치는 계속됩니다. 마지막 화면에서 구성 요소별 결과를 확인할 수 있습니다.
 
@@ -154,7 +154,7 @@ UAC에서 **다른 관리자 계정**의 암호를 입력하더라도 시작 프
 | **photoview** | 빠른 사진 뷰어입니다. | "연결 프로그램" 목록에 추가되지만 기본 앱으로 바꾸지는 않습니다. |
 | **wintools** | 자체 메모장, 계산기, 레지스트리 편집기, 이벤트 뷰어, 장치 관리자, 디스크 관리, 플레이어, 알림 팝업. 포맷, 크기 조정, 삭제는 시스템이 아닌 볼륨만 가능하며 알림은 자체 알림만 | 선택한 WinRust 스타일을 따름. 메모장, 계산기, regedit, 이벤트 뷰어, 장치 관리자, 디스크 관리, Windows Media Player를 IFEO로 대체하며 제거하면 복원 |
 | **rust-settings** | Rust로 만든 설정 앱입니다. 디스플레이(해상도, 주사율), 사운드(볼륨), 전원 관리 옵션과 디스크 공간, 앱별 볼륨 및 장치 선택, 야간 모드, 드래그 방식 디스플레이 배치, 네트워크 어댑터, 모든 어댑터의 Wi-Fi(암호 또는 802.1X), VPN 및 프록시, 모바일 핫스팟(이름/암호), Bluetooth, 앱, Windows Update, 디스크 정리, 테마, 단축키 개요, 정보 등을 제공합니다. **Right-click menu** 페이지에서 프로그램이 우클릭 메뉴에 추가한 항목을 끌 수 있으며, 파일 관리자를 다시 시작하면 적용됩니다. Bluetooth 파일 전송, 어댑터별 송수신 데이터, 설치 크기/날짜가 포함된 프로그램 목록도 볼 수 있습니다. **보안** 페이지는 바이러스 백신과 방화벽 상태를 보여 주고 빠른 검사, 전체 검사, 폴더 검사와 바이러스 정의 업데이트를 실행하고 최근 탐지 항목과 SmartScreen, 메모리 무결성, 보안 부팅, TPM 상태를 보여 줍니다. 보호를 끄려면 Windows 창이 열립니다. **라이브 배경 화면:** 개인 설정 페이지에 Wallpaper Engine에서 구독한 동영상 배경이 표시되며, 선택한 영상이 바탕 화면 아이콘 뒤에서 재생됩니다(디스플레이별 지정, 음량, 속도, 채우기 또는 맞춤, 게임 및 전체 화면에서 일시 중지). 장면 및 웹 배경은 재생되지 않습니다. 직접 만든 동영상도 추가할 수 있습니다(**동영상 추가…**). | 프로그램 파일과 바로 가기 외에는 변경하지 않습니다. Win+I와 작업 표시줄 메뉴에서 Windows 설정 대신 이 창을 엽니다(일부 드문 페이지는 여전히 Windows 설정을 엽니다). |
-| **rust-shortcuts** | 단축키 설정(시작 메뉴의 `WinRust Shortcuts`): 레지스트리에 등록된 6개 WinRust 도구(`rust-search`, `topbar`, `rust-explorer`, `rtaskmgr-win32`, `photoview`, `wiztree`)의 전역 및 창 내부 단축키를 보고 사용자 지정할 수 있으며, 키 입력 녹화, 충돌 검사, 즉시 반영, 기본값 복원을 지원합니다. 표준 Windows/대화 상자/셸 키(`Ctrl+C`/`X`/`V`/`A`, `Esc`, `Shift+Delete`, `Alt+Tab`, `Win+1..9` 등), `wintools`, `rust-settings`, `chrome-rs`, `rust-search` 모드 단축키는 `%APPDATA%\WinRust\shortcuts.txt`에서 의도적으로 제외됩니다. | 프로그램 파일, 바로 가기, `%APPDATA%\WinRust\shortcuts.txt` 외에는 변경하지 않습니다. |
+| **rust-shortcuts** | 단축키 설정(시작 메뉴의 `WinRust Shortcuts`): 레지스트리에 등록된 6개 WinRust 도구(`rust-search`, `topbar`, `rust-explorer`, `rtaskmgr-win32`, `photoview`, `wiztree`)의 전역 및 창 내부 단축키를 보고 사용자 지정할 수 있으며, 키 입력 녹화, 충돌 검사, 즉시 반영, 기본값 복원을 지원합니다. 표준 Windows/대화 상자/셸 키(`Ctrl+C`/`X`/`V`/`A`, `Esc`, `Shift+Delete`, `Alt+Tab`, `Win+1..9` 등), `wintools`, `rust-settings`, `rust-search` 모드 단축키는 `%APPDATA%\WinRust\shortcuts.txt`에서 의도적으로 제외됩니다. | 프로그램 파일, 바로 가기, `%APPDATA%\WinRust\shortcuts.txt` 외에는 변경하지 않습니다. |
 | **debloat** | 원격 분석, 진단, Copilot, Recall, 시작 메뉴 광고, Edge 백그라운드 실행을 끕니다. | 서비스 및 레지스트리 정책을 변경하며 이전 값을 저장하고 제거 시 복원합니다. **명령줄 전용:** `install debloat --yes` |
 | **purge** | Tiny11처럼 Clipchamp, News, Weather, Xbox 오버레이, Teams, Cortana, Widgets, Skype 등 기본 제공 앱과 원격 분석 작업을 제거합니다. | **되돌릴 수 없습니다.** 모든 사용자와 Windows 이미지에서 앱을 제거하지만 Store, 설정, 시작 메뉴, 런타임은 유지합니다. 먼저 `purge.exe`를 실행하면 제거할 항목만 표시합니다. **명령줄 전용:** `install purge --yes` (OneDrive 및 Edge: `purge.exe --apply --onedrive --edge`) |
 
@@ -255,18 +255,18 @@ Windows 테마를 따라가려면 **Bar settings → Saved looks → Follow Wind
 </p>
 <p align="center">질문, 도움, 아이디어, 설정을 공유하고 사용자 및 개발자와 영어 또는 러시아어로 대화할 수 있습니다.</p>
 
-- **버그를 발견했거나 기능을 제안하고 싶으신가요?** [이슈를 등록하세요](https://github.com/Lemxy/WinRust/issues/new). Windows 버전과 설치된 플러그인을 적어 주세요. 설치 프로그램 문제라면 `%ProgramData%\plugin-launcher\install.log`의 마지막 부분도 첨부해 주세요. 영어와 러시아어로 작성할 수 있습니다.
+- **버그를 발견했거나 기능을 제안하고 싶으신가요?** [이슈를 등록하세요](https://github.com/The-Rustceeans/WinRust/issues/new). Windows 버전과 설치된 플러그인을 적어 주세요. 설치 프로그램 문제라면 `%ProgramData%\plugin-launcher\install.log`의 마지막 부분도 첨부해 주세요. 영어와 러시아어로 작성할 수 있습니다.
 - **풀 리퀘스트를 환영합니다.** PR 하나에 수정 또는 기능 하나만 포함하고 빌드와 테스트(`cargo test --workspace`)를 통과시켜 주세요. 여러 변경이 섞인 큰 PR은 검토하기 어려워 닫힐 수 있습니다.
 - **번역**은 코드의 `common/`에 있는 `t!` / `tf!` 매크로로 관리합니다. 새 언어를 추가하려면 해당 매크로와 모든 문자열에 언어를 추가해야 합니다.
 
 ## 스타 히스토리
 
 <p align="center">
-  <a href="https://star-history.com/#Lemxy/WinRust&amp;Date">
+  <a href="https://star-history.com/#The-Rustceeans/WinRust&amp;Date">
     <picture>
-      <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=Lemxy/WinRust&amp;type=Date&amp;theme=dark">
-      <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/svg?repos=Lemxy/WinRust&amp;type=Date">
-      <img alt="Lemxy/WinRust 스타 히스토리 차트" src="https://api.star-history.com/svg?repos=Lemxy/WinRust&amp;type=Date" width="100%">
+      <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=The-Rustceeans/WinRust&amp;type=Date&amp;theme=dark">
+      <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/svg?repos=The-Rustceeans/WinRust&amp;type=Date">
+      <img alt="The-Rustceeans/WinRust 스타 히스토리 차트" src="https://api.star-history.com/svg?repos=The-Rustceeans/WinRust&amp;type=Date" width="100%">
     </picture>
   </a>
 </p>
@@ -275,8 +275,8 @@ Windows 테마를 따라가려면 **Bar settings → Saved looks → Follow Wind
 
 <p align="center">WinRust를 함께 만들어 주는 모든 분께 감사합니다.</p>
 <p align="center">
-  <a href="https://github.com/Lemxy/WinRust/graphs/contributors">
-    <img src="https://contrib.rocks/image?repo=Lemxy/WinRust" alt="WinRust 기여자">
+  <a href="https://github.com/The-Rustceeans/WinRust/graphs/contributors">
+    <img src="https://contrib.rocks/image?repo=The-Rustceeans/WinRust" alt="WinRust 기여자">
   </a>
 </p>
 
@@ -336,7 +336,7 @@ payload.txt     설치 프로그램에 포함할 실행 파일 및 빌드 결과
 payload/        빌드한 실행 파일 (Git에는 포함되지 않음)
 scripts/        빌드, 업데이트, 릴리스 스크립트
 ```
-하나의 Cargo 워크스페이스입니다 (`Cargo.lock` 하나, 모든 exe는 `target\release`에 생성). `plugins/rust-search`와 `plugins/chrome-rs`는 `panic = "unwind"`가 필요해 별도로 빌드합니다 (`Cargo.toml` 참고).
+하나의 Cargo 워크스페이스입니다 (`Cargo.lock` 하나, 모든 exe는 `target\release`에 생성). `plugins/rust-search`는 `panic = "unwind"`가 필요해 별도로 빌드합니다 (`Cargo.toml` 참고).
 
 ### 언어 추가
 
@@ -397,5 +397,5 @@ WinRust 작업 표시줄과 도구는 유지하면서 Windows가 바탕 화면 �
 
 <p align="center">
   <img src="assets/logo.svg" alt="" width="42"><br>
-  <sub>Rust로 제작 · <a href="https://winrust.dev">winrust.dev</a> · <a href="https://discord.gg/5H4r7kBsxP">Discord</a> · <a href="https://github.com/Lemxy/WinRust/issues/new">버그 신고</a> · WinRust가 도움이 되었다면 스타를 눌러 주세요</sub>
+  <sub>Rust로 제작 · <a href="https://winrust.dev">winrust.dev</a> · <a href="https://discord.gg/5H4r7kBsxP">Discord</a> · <a href="https://github.com/The-Rustceeans/WinRust/issues/new">버그 신고</a> · WinRust가 도움이 되었다면 스타를 눌러 주세요</sub>
 </p>

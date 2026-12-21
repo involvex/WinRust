@@ -84,7 +84,19 @@ pub(super) fn wstr(p: *const u16) -> String {
 
 pub fn cur_dir() -> PathBuf { ST.with_borrow(|st| st.dir.clone()) }
 
+/// Files of these types carry their own icon.
+pub(super) fn own_icon_type(ext: &str) -> bool { matches!(ext, "exe" | "lnk" | "ico" | "url" | "scr") }
+
+/// The icon of a type of file, or of a plain folder: only the name is looked at.
+pub(super) fn general_icon(name: &str, dir: bool) -> i32 {
+    let mut fi: SHFILEINFOW = unsafe { std::mem::zeroed() };
+    let attr = if dir { 0x10 } else { 0x80 }; // DIRECTORY / NORMAL
+    unsafe { SHGetFileInfoW(w(name).as_ptr(), attr, &mut fi, size_of::<SHFILEINFOW>() as u32, SHGFI_SYSICONINDEX | SHGFI_SMALLICON | SHGFI_USEFILEATTRIBUTES) };
+    fi.iIcon
+}
+
 /// System image-list index. Extension-based (no disk access) except for files that carry their own icon.
+/// Can take long on a slow disk: the file list asks through rowicons.rs.
 pub(super) fn icon_of(p: &PathBuf, dir: bool) -> i32 {
     if is_bin(p) {
         use windows_sys::Win32::UI::Shell::{SHGSI_SYSICONINDEX, SHSTOCKICONINFO, SIID_RECYCLER, SIID_RECYCLERFULL, SHGetStockIconInfo};
@@ -101,12 +113,13 @@ pub(super) fn icon_of(p: &PathBuf, dir: bool) -> i32 {
         let a = unsafe { windows_sys::Win32::Storage::FileSystem::GetFileAttributesW(w(&p.to_string_lossy()).as_ptr()) };
         a != u32::MAX && a & 0x5 != 0 // READONLY | SYSTEM
     };
-    let own = custom || (!dir && matches!(ext.as_str(), "exe" | "lnk" | "ico" | "url" | "scr"));
-    let mut fi: SHFILEINFOW = unsafe { std::mem::zeroed() };
-    let attr = if dir { 0x10 } else { 0x80 }; // DIRECTORY / NORMAL
-    let flags = SHGFI_SYSICONINDEX | SHGFI_SMALLICON | if own { 0 } else { SHGFI_USEFILEATTRIBUTES };
-    unsafe { SHGetFileInfoW(w(&p.to_string_lossy()).as_ptr(), attr, &mut fi, size_of::<SHFILEINFOW>() as u32, flags) };
-    fi.iIcon
+    let path = p.to_string_lossy();
+    if custom || (!dir && own_icon_type(&ext)) {
+        let mut fi: SHFILEINFOW = unsafe { std::mem::zeroed() };
+        // it fails for what is not on the disk as a file (an entry of a ZIP): the general icon then
+        if unsafe { SHGetFileInfoW(w(&path).as_ptr(), 0, &mut fi, size_of::<SHFILEINFOW>() as u32, SHGFI_SYSICONINDEX | SHGFI_SMALLICON) } != 0 { return fi.iIcon; }
+    }
+    general_icon(&path, dir)
 }
 
 fn apply_row_icon(st: &mut State, dir: &std::path::Path, i: usize, name: &str, is_dir: bool, icon: i32) {
@@ -152,14 +165,20 @@ pub(super) fn tab_text(tab: HWND, _i: usize, _text: &str, _insert: bool) {
     if !tab.is_null() { unsafe { InvalidateRect(tab, ptr::null(), 0) }; }
 }
 
-/// The text of a desktop row. Rows from the public desktop carry absolute paths: only the file name is shown, and shortcuts
-/// lose their ".lnk" / ".url" like in Explorer. Other windows show the row as it is.
+/// Strips a Windows shortcut extension (`.lnk` / `.url` / `.pif`) when a non-empty stem precedes it.
+fn strip_link_ext(name: &str) -> &str {
+    let Some(i) = name.len().checked_sub(4).filter(|&i| i > 0 && name.is_char_boundary(i)) else { return name };
+    let (stem, ext) = name.split_at(i);
+    if !stem.ends_with(['\\', '/']) && [".lnk", ".url", ".pif"].iter().any(|x| ext.eq_ignore_ascii_case(x)) { stem } else { name }
+}
+
+/// Display text of a row: shortcuts always hide their `.lnk` / `.url` / `.pif` extension (matching Explorer),
+/// and desktop rows also reduce public-desktop paths to the file name and localize the Recycle Bin.
 pub(super) fn shown_name(name: &str, desktop: bool) -> String {
-    if !desktop { return name.to_string(); }
+    if !desktop { return strip_link_ext(name).to_string(); }
     if name == BIN { return t!("Корзина", "Recycle Bin", ja: "ごみ箱", pt: "Lixeira", zh: "回收站", es: "Papelera de reciclaje", de: "Papierkorb", fr: "Corbeille", tr: "Geri Dönüşüm Kutusu", tw: "資源回收筒", ko: "휴지통").to_string(); }
     let file = std::path::Path::new(name).file_name().map_or_else(|| name.to_string(), |n| n.to_string_lossy().into_owned());
-    let lower = file.to_lowercase();
-    if lower.ends_with(".lnk") || lower.ends_with(".url") { file[..file.len() - 4].to_string() } else { file }
+    strip_link_ext(&file).to_string()
 }
 
 /// Type-ahead of the virtual list (LVN_ODFINDITEM): the first row at or after `start` whose name begins with `typed`, wrapping
@@ -209,18 +228,26 @@ pub(super) fn col(list: HWND, i: i32, text: &str, width: i32) {
     put(list, LVM_INSERTCOLUMNW, i as usize, &c as *const _ as isize);
 }
 
-fn details_list() -> Option<HWND> {
+fn active_list() -> Option<HWND> {
     if desk() || ui::searching() { return None; }
     let list = ST.with_borrow(|st| st.list);
-    (!list.is_null() && put(list, LVM_GETVIEW, 0, 0) == LV_VIEW_DETAILS as isize).then_some(list)
+    (!list.is_null()).then_some(list)
 }
 
-fn details_top() -> Option<i32> {
-    details_list().map(|list| put(list, LVM_GETTOPINDEX, 0, 0) as i32)
+fn tab_scroll() -> Option<TabScroll> {
+    let list = active_list()?;
+    match put(list, LVM_GETVIEW, 0, 0) as u32 {
+        LV_VIEW_DETAILS => Some(TabScroll::DetailsTop(put(list, LVM_GETTOPINDEX, 0, 0) as i32)),
+        LV_VIEW_ICON => {
+            let mut origin = POINT { x: 0, y: 0 };
+            (put(list, LVM_GETORIGIN, 0, &mut origin as *mut _ as isize) != 0).then_some(TabScroll::IconY(origin.y))
+        }
+        _ => None,
+    }
 }
 
-fn save_details_top(st: &mut State, top: Option<i32>) {
-    if let (Some(tab), Some(top)) = (st.tabs.get_mut(st.active), top) { tab.details_top = Some(top); }
+fn save_tab_scroll(st: &mut State, scroll: Option<TabScroll>) {
+    if let (Some(tab), Some(scroll)) = (st.tabs.get_mut(st.active), scroll) { tab.scroll = Some(scroll); }
 }
 
 fn restore_details_top(list: HWND, target: i32) {
@@ -237,22 +264,39 @@ fn restore_details_top(list: HWND, target: i32) {
     put(list, LVM_ENSUREVISIBLE, last as usize, 0);
 }
 
+fn restore_icon_y(list: HWND, target_y: i32) {
+    let mut now = POINT { x: 0, y: 0 };
+    if put(list, LVM_GETORIGIN, 0, &mut now as *mut _ as isize) == 0 { return; }
+    // Under ComCtl32 v6 (rust-explorer's manifest), LVM_GETORIGIN grows positively as the view scrolls down.
+    let dy = target_y.saturating_sub(now.y);
+    if dy != 0 { put(list, LVM_SCROLL, 0, dy as isize); }
+}
+
+fn restore_tab_scroll(list: HWND, scroll: TabScroll) {
+    let view = put(list, LVM_GETVIEW, 0, 0) as u32;
+    match (view, scroll) {
+        (LV_VIEW_DETAILS, TabScroll::DetailsTop(top)) => restore_details_top(list, top),
+        (LV_VIEW_ICON, TabScroll::IconY(y)) => restore_icon_y(list, y),
+        _ => {}
+    }
+}
+
 fn load_tab(h: HWND, i: usize) -> bool {
-    let (dir, details_top) = ST.with_borrow(|st| (st.tabs[i].dir.clone(), st.tabs[i].details_top));
+    let (dir, scroll) = ST.with_borrow(|st| (st.tabs[i].dir.clone(), st.tabs[i].scroll));
     load(h, dir.clone());
     if cur_dir() != dir { return false; }
-    if let (Some(list), Some(top)) = (details_list(), details_top) {
-        restore_details_top(list, top);
+    if let (Some(list), Some(scroll)) = (active_list(), scroll) {
+        restore_tab_scroll(list, scroll);
     }
     true
 }
 
 /// Opens a new tab on the current folder.
 pub(super) fn tab_new() {
-    let details_top = details_top();
+    let scroll = tab_scroll();
     let tab = ST.with_borrow_mut(|st| {
-        save_details_top(st, details_top);
-        st.tabs.push(Tab { dir: st.dir.clone(), details_top });
+        save_tab_scroll(st, scroll);
+        st.tabs.push(Tab { dir: st.dir.clone(), scroll });
         st.active = st.tabs.len() - 1;
         st.tab
     });
@@ -265,12 +309,115 @@ pub(super) fn tab_open(dir: PathBuf) {
     tab_text(tab, 0, "", true); // insert: the bar repaints with the new tab, the listing stays
 }
 
+/// Where a dragged tab lands: `slot` is the gap (0..=len) between the tabs before the move.
+pub(super) fn tab_drop_index(from: usize, slot: usize) -> usize {
+    if slot > from { slot - 1 } else { slot }
+}
+
+/// The active tab's index after tab `from` moves to index `to`.
+pub(super) fn moved_active(active: usize, from: usize, to: usize) -> usize {
+    if active == from { to }
+    else if from < active && active <= to { active - 1 }
+    else if to <= active && active < from { active + 1 }
+    else { active }
+}
+
+/// Moves tab `from` to index `to` (a drag on the tab bar): the active tab stays active, the listing is unchanged.
+pub(super) fn tab_move(from: usize, to: usize) {
+    let tab = ST.with_borrow_mut(|st| {
+        if from >= st.tabs.len() || to >= st.tabs.len() || from == to { return None; }
+        let moved = st.tabs.remove(from);
+        st.tabs.insert(to, moved);
+        st.active = moved_active(st.active, from, to);
+        Some(st.tab)
+    });
+    if let Some(tab) = tab { tab_text(tab, 0, "", false); }
+}
+
+/// The payload of a tab moved to another explorer window: `slot\0folder`.
+pub(super) fn parse_tab_move(s: &str) -> Option<(usize, PathBuf)> {
+    let (slot, dir) = s.split_once('\0')?;
+    if dir.is_empty() { return None; }
+    Some((slot.parse().ok()?, PathBuf::from(dir)))
+}
+
+/// Inserts `dir` as a tab at `at` and, when `activate` is set, opens it in that tab.
+pub(super) fn tab_insert(h: HWND, at: usize, dir: PathBuf, activate: bool) {
+    let scroll = tab_scroll();
+    let (tab, at) = ST.with_borrow_mut(|st| {
+        let at = at.min(st.tabs.len());
+        let before = st.active;
+        if activate { save_tab_scroll(st, scroll); }
+        st.tabs.insert(at, Tab::new(dir));
+        st.active = if activate { at } else if at <= before { before + 1 } else { before };
+        (st.tab, at)
+    });
+    if activate {
+        load_tab(h, at);
+    } else {
+        tab_text(tab, 0, "", true);
+    }
+}
+
+/// Removes tab `i` after it was dropped on another explorer window: the listing shows the next tab, or the window
+/// closes when it was the last one.
+pub(super) fn tab_give(h: HWND, i: usize) {
+    let (count, active) = ST.with_borrow(|st| (st.tabs.len(), st.active));
+    if i >= count { return; }
+    if count == 1 {
+        unsafe { SendMessageW(h, WM_CLOSE, 0, 0) };
+        return;
+    }
+    let (tab, was_active) = ST.with_borrow_mut(|st| {
+        st.tabs.remove(i);
+        st.active = if i < active { active - 1 } else { active.min(st.tabs.len() - 1) };
+        (st.tab, i == active)
+    });
+    if was_active {
+        let a = ST.with_borrow(|st| st.active);
+        load_tab(h, a);
+    } else {
+        tab_text(tab, 0, "", false);
+    }
+}
+
+/// Opens `dir` in a window of its own, the way the explorer was started.
+fn new_window(dir: &Path) -> std::io::Result<()> {
+    let exe = env::current_exe()?;
+    let mut cmd = std::process::Command::new(exe);
+    cmd.arg("--new-window");
+    if !dir.as_os_str().is_empty() { cmd.arg(dir); }
+    cmd.spawn().map(|_| ())
+}
+
+/// Takes tab `i` out of the tab bar into a new explorer window (a drag below or outside the tab bar).
+pub(super) fn tab_detach(h: HWND, i: usize) {
+    let dir = ST.with_borrow(|st| (st.tabs.len() > 1).then(|| st.tabs.get(i).map(|t| t.dir.clone())).flatten());
+    let Some(dir) = dir else { return };
+    if let Err(e) = new_window(&dir) {
+        warn(h, &tf!("Не удалось открыть новое окно: {}", "Couldn't open a new window: {}", ja: "新しいウィンドウを開けませんでした: {}", pt: "Não foi possível abrir uma nova janela: {}", zh: "无法打开新窗口：{}", es: "No se pudo abrir una ventana nueva: {}", de: "Neues Fenster konnte nicht geöffnet werden: {}", fr: "Impossible d’ouvrir une nouvelle fenêtre : {}", tr: "Yeni pencere açılamadı: {}", tw: "無法開啟新視窗：{}", ko: "새 창을 열 수 없습니다: {}", e));
+        return;
+    }
+    let (tab, was_active) = ST.with_borrow_mut(|st| {
+        st.tabs.remove(i);
+        let before = st.active;
+        st.active = if i < before { before - 1 } else { before.min(st.tabs.len() - 1) };
+        (st.tab, i == before)
+    });
+    if was_active {
+        let a = ST.with_borrow(|st| st.active);
+        load_tab(h, a);
+    } else {
+        tab_text(tab, 0, "", false);
+    }
+}
+
 pub(super) fn tab_select(h: HWND, i: usize) {
     let before = ST.with_borrow(|st| st.active);
     if before == i { return; }
-    let top = details_top();
+    let scroll = tab_scroll();
     ST.with_borrow_mut(|st| {
-        save_details_top(st, top);
+        save_tab_scroll(st, scroll);
         st.active = i;
     });
     if !load_tab(h, i) {
@@ -303,6 +450,41 @@ pub(super) fn tab_close_at(h: HWND, i: usize) {
     }
 }
 
+#[cfg(test)]
+mod tab_drag_tests {
+    use super::{moved_active, parse_tab_move, tab_drop_index};
+
+    #[test]
+    fn dropped_tab_lands_in_the_gap_it_was_released_on() {
+        assert_eq!(tab_drop_index(0, 0), 0);
+        assert_eq!(tab_drop_index(0, 1), 0); // just after itself: no move
+        assert_eq!(tab_drop_index(0, 2), 1);
+        assert_eq!(tab_drop_index(2, 0), 0);
+        assert_eq!(tab_drop_index(2, 2), 2);
+        assert_eq!(tab_drop_index(2, 3), 2); // just after itself: no move
+        assert_eq!(tab_drop_index(2, 4), 3);
+    }
+
+    #[test]
+    fn active_tab_stays_active_when_tabs_are_reordered() {
+        assert_eq!(moved_active(0, 1, 3), 0);
+        assert_eq!(moved_active(2, 0, 3), 1);
+        assert_eq!(moved_active(0, 0, 3), 3);
+        assert_eq!(moved_active(3, 1, 0), 3);
+        assert_eq!(moved_active(1, 1, 2), 2);
+        assert_eq!(moved_active(1, 2, 0), 2);
+    }
+
+    #[test]
+    fn moved_tab_payload_carries_the_slot_and_the_folder() {
+        assert_eq!(parse_tab_move("2\0C:\\Users"), Some((2, "C:\\Users".into())));
+        assert_eq!(parse_tab_move("0\0shell:MyComputerFolder"), Some((0, "shell:MyComputerFolder".into())));
+        assert_eq!(parse_tab_move("x\0C:\\Users"), None);
+        assert_eq!(parse_tab_move("1\0"), None);
+        assert_eq!(parse_tab_move("C:\\Users"), None);
+    }
+}
+
 #[test]
 fn details_view_restores_exact_top_row_in_both_directions() {
     unsafe {
@@ -326,6 +508,42 @@ fn details_view_restores_exact_top_row_in_both_directions() {
     }
 }
 
+#[test]
+fn icon_view_restores_vertical_origin() {
+    unsafe {
+        InitCommonControlsEx(&INITCOMMONCONTROLSEX { dwSize: size_of::<INITCOMMONCONTROLSEX>() as u32, dwICC: ICC_LISTVIEW_CLASSES });
+        let inst = windows_sys::Win32::System::LibraryLoader::GetModuleHandleW(ptr::null());
+        let host = CreateWindowExW(0, w("STATIC").as_ptr(), ptr::null(), WS_POPUP, 0, 0, 300, 220, ptr::null_mut(), ptr::null_mut(), inst, ptr::null());
+        assert!(!host.is_null());
+        struct Window(HWND);
+        impl Drop for Window {
+            fn drop(&mut self) { unsafe { DestroyWindow(self.0); } }
+        }
+        let _host = Window(host);
+        let list = CreateWindowExW(0, w("SysListView32").as_ptr(), ptr::null(), WS_CHILD | WS_VISIBLE | LVS_ICON | LVS_OWNERDATA | LVS_AUTOARRANGE, 0, 0, 280, 200, host, ptr::null_mut(), inst, ptr::null());
+        assert!(!list.is_null());
+        put(list, LVM_SETICONSPACING, 0, ((80isize) << 16) | 80);
+        put(list, LVM_SETITEMCOUNT, 120, 0);
+        put(list, LVM_ENSUREVISIBLE, 100, 0);
+        let mut down = POINT { x: 0, y: 0 };
+        assert_ne!(put(list, LVM_GETORIGIN, 0, &mut down as *mut _ as isize), 0);
+        assert!(down.y > 0, "scrolled icon view should report a positive vertical origin, got {}", down.y);
+
+        // Simulate tab switch resetting origin to top, then restore downward and upward.
+        put(list, LVM_ENSUREVISIBLE, 0, 0);
+        restore_icon_y(list, down.y);
+        let mut after = POINT { x: 0, y: 0 };
+        assert_ne!(put(list, LVM_GETORIGIN, 0, &mut after as *mut _ as isize), 0);
+        assert_eq!(after.y, down.y);
+
+        let mid = down.y / 2;
+        restore_icon_y(list, mid);
+        let mut after_up = POINT { x: 0, y: 0 };
+        assert_ne!(put(list, LVM_GETORIGIN, 0, &mut after_up as *mut _ as isize), 0);
+        assert_eq!(after_up.y, mid);
+    }
+}
+
 pub(super) fn toggle_view(h: HWND) {
     if this_pc(&cur_dir()) && !ui::searching() { return; }
     let on = ST.with_borrow_mut(|st| { st.thumbs = !st.thumbs; st.thumbs });
@@ -337,11 +555,31 @@ pub(super) fn toggle_view(h: HWND) {
     } else {
         let _ = fs::remove_file(&f);
     }
+    if on { cancel_dir_sizes(); }
     reload(h); // picks the view's list (details, plain icons or the date-grouped icon list) and lays it out
 }
 
 /// Thumbnails (true) or details, whichever is not showing yet.
 pub(super) fn set_thumbs(h: HWND, on: bool) { if ST.with_borrow(|st| st.thumbs) != on { toggle_view(h); } }
+
+/// Replaces a ListView's `LVSIL_NORMAL` image list with a fresh `w x h` handle.
+/// Calling `ImageList_SetIconSize` in place and passing the same `HIMAGELIST` back to
+/// `LVM_SETIMAGELIST` can leave `SysListView32`'s cached icon size stale, clipping zoomed icons (#1111).
+pub(super) unsafe fn replace_normal_imagelist(list: HWND, old: isize, w: i32, h: i32) -> isize {
+    unsafe {
+        let new = ImageList_Create(w, h, ILC_COLOR32, 64, 64) as isize;
+        if new == 0 {
+            if old != 0 {
+                ImageList_SetIconSize(old as _, w, h);
+                if !list.is_null() { put(list, LVM_SETIMAGELIST, LVSIL_NORMAL as usize, old); }
+            }
+            return old;
+        }
+        if !list.is_null() { put(list, LVM_SETIMAGELIST, LVSIL_NORMAL as usize, new); }
+        if old != 0 { ImageList_Destroy(old as _); }
+        new
+    }
+}
 
 /// The thumbnail view at `size` logical pixels (one of THUMB_SIZES), remembered for the next windows.
 pub(super) fn set_thumb_size(h: HWND, size: i32) {
@@ -352,14 +590,12 @@ pub(super) fn set_thumb_size(h: HWND, size: i32) {
     if px != thumb() {
         THUMB_PX.store(px, Relaxed);
         unsafe {
-            // resizing empties both lists: the details view's and the date-grouped one's (taller, see pad_group)
-            ImageList_SetIconSize(himl as _, px, px);
-            if !main_list.is_null() { put(main_list, LVM_SETIMAGELIST, LVSIL_NORMAL as usize, himl); }
-            if ghiml != 0 {
-                ImageList_SetIconSize(ghiml as _, px, px + ui::sc(GROUP_HEAD_PAD));
-                if !glist.is_null() { put(glist, LVM_SETIMAGELIST, LVSIL_NORMAL as usize, ghiml); }
-            }
+            // Fresh handles force SysListView32 to drop its cached icon size (#1111), and resizing empties both lists.
+            let new_himl = replace_normal_imagelist(main_list, himl, px, px);
+            let new_ghiml = if ghiml != 0 { replace_normal_imagelist(glist, ghiml, px, px + ui::sc(GROUP_HEAD_PAD)) } else { 0 };
+            ST.with_borrow_mut(|st| { st.himl = new_himl; st.ghiml = new_ghiml; });
         }
+        viewmode::size_set(size);
         THUMB_ICONS.with_borrow_mut(|m| m.clear()); // the waiting icons went with the pictures, and were the old size
         if on { reload(h); } // the pictures again, at the new size, spaced anew
     }
@@ -374,7 +610,7 @@ pub(super) fn wheel_steps(rest: i32, delta: i32) -> (i32, i32) {
 }
 
 /// Ctrl+wheel over the icons, as in Explorer: away from you is bigger. The desktop steps through its sizes; a folder goes
-/// from details to the smallest thumbnails and then through their sizes, and back.
+/// from details to the small icons and then through the picture sizes, and back.
 pub(super) fn zoom(h: HWND, delta: i32) {
     static REST: std::sync::atomic::AtomicI32 = std::sync::atomic::AtomicI32::new(0);
     let (steps, rest) = wheel_steps(REST.load(Relaxed), delta);
@@ -393,6 +629,16 @@ pub(super) fn zoom(h: HWND, delta: i32) {
     }
     let size = (0..steps.unsigned_abs()).fold(desktop_scale(), |s, _| desktop_size_step(s, steps > 0));
     if size != desktop_scale() { set_desktop_scale(size); reload(h); }
+}
+
+#[cfg(test)]
+pub(super) fn sample_state(dir: &str, names: &[&str]) -> RefCell<State> {
+    RefCell::new(State {
+        list: ptr::null_mut(), main_list: ptr::null_mut(), glist: ptr::null_mut(), grouped_icons: false, collapsed: 0, hidden: Default::default(), ghiml: 0, tab: ptr::null_mut(), edit: ptr::null_mut(),
+        dir: PathBuf::from(dir), labels: vec![],
+        rows: names.iter().map(|&n| Row { name: n.into(), dir: false, size: 0, time: 0, icon: -1, thumb: -2, hdr: false, grp: -1 }).collect(),
+        thumbs: false, himl: 0, tabs: vec![], active: 0, hist: Hist::default(),
+    })
 }
 
 #[cfg(test)]
@@ -416,15 +662,6 @@ mod address_cmd_tests {
 #[cfg(test)]
 mod icon_reentrancy_tests {
     use super::*;
-
-    fn sample_state(dir: &str, names: &[&str]) -> RefCell<State> {
-        RefCell::new(State {
-            list: ptr::null_mut(), main_list: ptr::null_mut(), glist: ptr::null_mut(), grouped_icons: false, collapsed: 0, hidden: Default::default(), ghiml: 0, tab: ptr::null_mut(), edit: ptr::null_mut(),
-            dir: PathBuf::from(dir), labels: vec![],
-            rows: names.iter().map(|&n| Row { name: n.into(), dir: false, size: 0, time: 0, icon: -1, thumb: -2, hdr: false, grp: -1 }).collect(),
-            thumbs: false, himl: 0, tabs: vec![], active: 0, hist: Hist::default(),
-        })
-    }
 
     #[test]
     fn row_icon_drops_borrow_before_resolving() {
@@ -456,5 +693,32 @@ mod icon_reentrancy_tests {
             9
         });
         assert_eq!(moved.borrow().rows[0].icon, -1, "different folder must not get stale icon");
+    }
+}
+
+#[cfg(test)]
+mod imagelist_resize_tests {
+    use super::*;
+
+    #[test]
+    fn replace_normal_imagelist_installs_a_new_handle_with_the_new_size() {
+        unsafe {
+            let lv = CreateWindowExW(0, w("SysListView32").as_ptr(), ptr::null(), LVS_ICON | LVS_SHAREIMAGELISTS, 0, 0, 100, 100, ptr::null_mut(), ptr::null_mut(), GetModuleHandleW(ptr::null()), ptr::null());
+            assert!(!lv.is_null());
+            let old = ImageList_Create(64, 64, ILC_COLOR32, 4, 4) as isize;
+            assert_ne!(old, 0);
+            put(lv, LVM_SETIMAGELIST, LVSIL_NORMAL as usize, old);
+
+            let new = replace_normal_imagelist(lv, old, 128, 128);
+            assert_ne!(new, 0);
+            assert_ne!(new, old);
+            assert_eq!(put(lv, LVM_GETIMAGELIST, LVSIL_NORMAL as usize, 0), new);
+            let (mut cx, mut cy) = (0, 0);
+            assert_ne!(ImageList_GetIconSize(new as _, &mut cx, &mut cy), 0);
+            assert_eq!((cx, cy), (128, 128));
+
+            DestroyWindow(lv);
+            ImageList_Destroy(new as _);
+        }
     }
 }

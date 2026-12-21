@@ -18,18 +18,20 @@ pub(super) fn vert() -> bool {
     matches!(i18n::style::side(), i18n::style::Side::Left | i18n::style::Side::Right)
 }
 
-/// Whether the bottom-edge bar uses the floating layout (always for Dock and the macOS style; otherwise only when autohide and the option are on).
-pub(super) fn floats(s: Style, side: i18n::style::Side, autohide: bool, enabled: bool) -> bool {
-    side == i18n::style::Side::Bottom && (matches!(s, Style::Dock | Style::Mac) || (autohide && enabled))
+/// Whether the bottom-edge bar uses the floating layout: always for Dock and the macOS style, with the floating dock
+/// option on (the bar then floats over windows that keep the whole screen), or otherwise only when autohide and the
+/// option are on.
+pub(super) fn floats(s: Style, side: i18n::style::Side, autohide: bool, enabled: bool, float_dock: bool) -> bool {
+    side == i18n::style::Side::Bottom && (matches!(s, Style::Dock | Style::Mac) || float_dock || (autohide && enabled))
 }
 
 pub(super) fn floating_bar() -> bool {
-    !matches!(style(), Style::Dock | Style::Mac) && floats(style(), i18n::style::side(), i18n::style::autohide(), i18n::style::floating())
+    !matches!(style(), Style::Dock | Style::Mac) && floats(style(), i18n::style::side(), i18n::style::autohide(), i18n::style::floating(), opt(Opt::FloatDock) != 0)
 }
 
 /// The floating dock (a pill in the middle of the bottom edge); the macOS style is a dock too.
 pub(super) fn dock() -> bool {
-    floats(style(), i18n::style::side(), i18n::style::autohide(), i18n::style::floating())
+    floats(style(), i18n::style::side(), i18n::style::autohide(), i18n::style::floating(), opt(Opt::FloatDock) != 0)
 }
 /// The macOS style.
 pub(super) fn mac() -> bool {
@@ -89,8 +91,8 @@ pub(super) unsafe fn fit_content_w() -> Option<i32> {
     if !fit::keep_natural_widths(opt(Opt::FitContent) != 0, floating_bar()) || vert() {
         return None;
     }
-    let size = i18n::style::bar_size() as usize % 3;
-    let label_max = sc(160 + [-12, 0, 20][size]);
+    let size = i18n::style::bar_size() as usize % 4;
+    let label_max = sc(160 + [-12, 0, 20, -24][size]);
     let start_left = i18n::style::start_left();
     let gap = sc(4);
     let (compact_n, labeled_n) = if show_labels() {
@@ -113,13 +115,13 @@ pub(super) unsafe fn fit_content_w() -> Option<i32> {
         + if start_left { compact_w + gap } else { 0 }
         + if opt(Opt::NoGear) == 0 { sc(GEAR_X.1 + 6) } else { 0 };
     let right = sc(6) + clock_w() + sc(4) + sc(32) * power_keys().len() as i32
-        + sc(4) + sys_w() + widgets::width() + sc(24) * tray_count() as i32 + sc(16);
+        + sc(4) + sys_w() + widgets::width() + argus::width() + sc(24) * tray_count() as i32 + sc(16);
     Some(fit::content_width(compact_n, labeled_n, gap, compact_w, label_max, left, right))
 }
 
 /// Screen y of the bar's current top edge, slid away by the show/hide animation.
 pub(super) unsafe fn bar_y() -> i32 {
-    if at_top() { -bar_off() } else { bar_top() + bar_off() }
+    if at_top() { barmon::top() - bar_off() } else { bar_top() + bar_off() }
 }
 
 /// Screen y of a popup of height `h` next to the bar: above it, or below it when the bar is at the top.
@@ -134,12 +136,13 @@ pub(super) unsafe fn pop_room() -> i32 {
 }
 
 pub(super) fn display_scale() -> f32 {
-    let s = SCALE.get();
-    if (s - 1.0).abs() > 0.001 {
-        s
-    } else {
-        f32::from_bits(SCALE_BITS.load(Relaxed))
-    }
+    pick_scale(SCALE.get(), f32::from_bits(SCALE_BITS.load(Relaxed)))
+}
+
+/// This thread's scale; a thread that never set one (a worker, 0.0) takes the main bar's. A monitor at 100% is a scale
+/// too: taking it for "not set" drew its bar at the primary monitor's scale (#1267).
+fn pick_scale(own: f32, shared: f32) -> f32 {
+    if own > 0.0 { own } else { shared }
 }
 
 pub(super) fn sc(v: i32) -> i32 {
@@ -158,7 +161,7 @@ pub(super) fn bar_h() -> i32 {
     if mac_dock() {
         return mac::bar_height();
     }
-    let d = [-6, 0, 8][i18n::style::bar_size() as usize % 3]; // small / normal / large
+    let d = [-6, 0, 8, -12][i18n::style::bar_size() as usize % 4]; // small / normal / large / very small
     if vert() { sc(60 + d) } else { sc(BAR_H + d) }
 }
 
@@ -177,7 +180,8 @@ pub(super) fn sys_w() -> i32 {
     if mac_dock() {
         return unsafe { mac::status().0.w }; // the Oxid dock lays the group out by its symbols' ink
     }
-    sc(lang_slot() + SYS_WIFI + SYS_VOL + SYS_END + if BAT.get().0 >= 0 { SYS_BAT } else { 0 })
+    let devs = if vert() { 0 } else { SYS_DEV * devbat::list().len() as i32 }; // the side bar is too narrow for them
+    sc(lang_slot() + SYS_WIFI + SYS_VOL + SYS_END + devs + if BAT.get().0 >= 0 { SYS_BAT } else { 0 })
 }
 
 /// Width and height of `s` in the font `f` of `dc`.
@@ -212,4 +216,14 @@ pub(super) fn clock_cell_w(tw: i32, dw: i32) -> i32 {
 /// Screen y of the bar's top edge when it is in place (bottom of its monitor, or its top in the tiling style).
 pub(super) unsafe fn bar_top() -> i32 {
     if at_top() { barmon::top() } else { barmon::top() + barmon::height() - bar_h() - dock_gap() }
+}
+
+#[cfg(test)]
+mod scale_tests {
+    #[test]
+    fn a_monitor_at_100_percent_keeps_its_own_scale() {
+        assert_eq!(super::pick_scale(1.0, 1.5), 1.0);
+        assert_eq!(super::pick_scale(2.0, 1.5), 2.0);
+        assert_eq!(super::pick_scale(0.0, 1.5), 1.5);
+    }
 }

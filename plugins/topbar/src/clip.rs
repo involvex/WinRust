@@ -106,25 +106,25 @@ fn argb(c: u32, alpha: u8) -> u32 {
 
 fn top_item_meta(act: TopAction) -> (&'static str, &'static str) {
     match act {
-        TopAction::Mode(Mode::Region) => ("\u{E7A8}", t!("Область", "Region")),
-        TopAction::Mode(Mode::Window) => ("\u{E737}", t!("Окно", "Window")),
-        TopAction::Mode(Mode::Full) => ("\u{E740}", t!("Весь", "Full")),
+        TopAction::Mode(Mode::Region) => ("\u{E7A8}", t!("Область", "Region", tw: "區域")),
+        TopAction::Mode(Mode::Window) => ("\u{E737}", t!("Окно", "Window", tw: "視窗")),
+        TopAction::Mode(Mode::Full) => ("\u{E740}", t!("Весь", "Full", tw: "全螢幕")),
         TopAction::Close => ("\u{E8BB}", ""),
     }
 }
 
 fn sel_item_meta(act: SelAction) -> (&'static str, &'static str) {
     match act {
-        SelAction::Tool(Tool::Pen) => ("\u{E76D}", t!("Перо", "Pen")),
-        SelAction::Tool(Tool::Rect) => ("\u{E739}", t!("Рамка", "Box")),
-        SelAction::Tool(Tool::Arrow) => ("\u{E72A}", t!("Стрелка", "Arrow")),
-        SelAction::Tool(Tool::Blur) => ("\u{E80A}", t!("Размыть", "Blur")),
+        SelAction::Tool(Tool::Pen) => ("\u{E76D}", t!("Перо", "Pen", tw: "畫筆")),
+        SelAction::Tool(Tool::Rect) => ("\u{E739}", t!("Рамка", "Box", tw: "方框")),
+        SelAction::Tool(Tool::Arrow) => ("\u{E72A}", t!("Стрелка", "Arrow", tw: "箭頭")),
+        SelAction::Tool(Tool::Blur) => ("\u{E80A}", t!("Размыть", "Blur", tw: "模糊")),
         SelAction::Undo => ("\u{E7A7}", ""),
-        SelAction::Pin => ("\u{E718}", t!("Закреп.", "Pin")),
-        SelAction::Edit => ("\u{E790}", t!("Изм.", "Edit")),
-        SelAction::Save => ("\u{E74E}", t!("Сохр.", "Save")),
+        SelAction::Pin => ("\u{E718}", t!("Закреп.", "Pin", tw: "釘選")),
+        SelAction::Edit => ("\u{E790}", t!("Изм.", "Edit", tw: "編輯")),
+        SelAction::Save => ("\u{E74E}", t!("Сохр.", "Save", tw: "儲存")),
         SelAction::Text => ("\u{E8D2}", t!("Текст", "Text", ja: "テキスト", pt: "Texto", zh: "文字", es: "Texto", de: "Text", fr: "Texte", tr: "Metin", tw: "文字")),
-        SelAction::Copy => ("\u{E8C8}", t!("Копир.", "Copy")),
+        SelAction::Copy => ("\u{E8C8}", t!("Копир.", "Copy", tw: "複製")),
         SelAction::Clear => ("\u{E8BB}", ""),
     }
 }
@@ -433,7 +433,7 @@ unsafe fn draw_selection_chrome(dc: HDC, r: Rect, accent: u32, show_handles: boo
     }
 }
 
-unsafe fn draw_stroke(dc: HDC, orig: HBITMAP, stroke: &Stroke, ox: i32, oy: i32, scale: f32) {
+unsafe fn draw_stroke(dc: HDC, src: HDC, stroke: &Stroke, ox: i32, oy: i32, scale: f32) {
     let width = (2.5 * scale).max(2.0);
     if let Stroke::Blur(a, b) = *stroke {
         let r = Rect::from_corners(a, b);
@@ -443,19 +443,17 @@ unsafe fn draw_stroke(dc: HDC, orig: HBITMAP, stroke: &Stroke, ox: i32, oy: i32,
         }
         let block = (8.0 * scale).round().max(6.0) as i32;
         let (sw, sh) = ((rw / block).max(1), (rh / block).max(1));
-        let src = CreateCompatibleDC(dc);
+        // `src` already holds the capture: a bitmap cannot be selected into a second DC (that left a black box)
         let tiny_dc = CreateCompatibleDC(dc);
         let tiny_bmp = CreateCompatibleBitmap(dc, sw, sh);
-        let (o1, o2) = (SelectObject(src, orig), SelectObject(tiny_dc, tiny_bmp));
+        let old = SelectObject(tiny_dc, tiny_bmp);
         SetStretchBltMode(tiny_dc, COLORONCOLOR);
         StretchBlt(tiny_dc, 0, 0, sw, sh, src, r.left, r.top, rw, rh, SRCCOPY);
         SetStretchBltMode(dc, COLORONCOLOR);
         StretchBlt(dc, r.left - ox, r.top - oy, rw, rh, tiny_dc, 0, 0, sw, sh, SRCCOPY);
-        SelectObject(src, o1);
-        SelectObject(tiny_dc, o2);
+        SelectObject(tiny_dc, old);
         DeleteObject(tiny_bmp);
         DeleteDC(tiny_dc);
-        DeleteDC(src);
         return;
     }
 
@@ -549,10 +547,10 @@ unsafe fn paint(hw: HWND) {
                 let clip_rgn = CreateRectRgn(r.left - p.left, r.top - p.top, r.right - p.left, r.bottom - p.top);
                 SelectClipRgn(hdc, clip_rgn);
                 for st in &s.strokes {
-                    draw_stroke(hdc, s.orig, st, 0, 0, s.scale);
+                    draw_stroke(hdc, mem, st, 0, 0, s.scale);
                 }
                 if let Some(st) = &s.active_stroke {
-                    draw_stroke(hdc, s.orig, st, 0, 0, s.scale);
+                    draw_stroke(hdc, mem, st, 0, 0, s.scale);
                 }
                 SelectClipRgn(hdc, null_mut());
                 DeleteObject(clip_rgn);
@@ -672,7 +670,7 @@ unsafe fn render_selection_bitmap() -> Option<(HBITMAP, String, Rect, i32, i32)>
         let (o1, o2) = (SelectObject(src, s.orig), SelectObject(dst, piece));
         BitBlt(dst, 0, 0, rw, rh, src, r.left, r.top, SRCCOPY);
         for st in &s.strokes {
-            draw_stroke(dst, s.orig, st, r.left, r.top, s.scale);
+            draw_stroke(dst, src, st, r.left, r.top, s.scale);
         }
         SelectObject(src, o1);
         SelectObject(dst, o2);

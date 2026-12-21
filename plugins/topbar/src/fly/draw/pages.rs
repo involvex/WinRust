@@ -205,22 +205,22 @@ pub(super) unsafe fn paint_cal(dc: HDC, w: i32, f_txt: HFONT, f_small: HFONT, f_
         fill(dc, r(16, CAL_H - 2, w - 16, CAL_H - 1), pal().line, 0);
         SelectObject(dc, f_semi);
         let rems = crate::rem::on_day(picked);
-        text(dc, &format!("{} · {} {}", t!("Напоминания", "Reminders", ja: "リマインダー", pt: "Lembretes", zh: "提醒"), picked.2, month_title(picked.0, picked.1)), r(20, CAL_H + 6, w - 20, CAL_H + 34), pal().text, DT_LEFT);
+        text(dc, &format!("{} · {} {}", t!("Напоминания", "Reminders", ja: "リマインダー", pt: "Lembretes", zh: "提醒", tw: "提醒"), picked.2, month_title(picked.0, picked.1)), r(20, CAL_H + 6, w - 20, CAL_H + 34), pal().text, DT_LEFT);
         let (inp, add) = (rem_input(w), rem_add(w));
         fill(dc, inp, mix(card, pal().text, 0.06), sc(10));
         SelectObject(dc, f_small);
         let typed = REM_TEXT.with_borrow(|t| t.clone());
         let inner = RECT { left: inp.left + sc(10), right: inp.right - sc(8), ..inp };
         if typed.is_empty() {
-            text(dc, t!("Напр. 15:30 позвонить — Enter", "e.g. 15:30 call mum, then Enter", ja: "例: 15:30 電話 — Enter", pt: "ex.: 15:30 ligar — Enter", zh: "例如 15:30 打电话，回车"), inner, pal().dim, DT_LEFT);
+            text(dc, t!("Напр. 15:30 позвонить — Enter", "e.g. 15:30 call mum, then Enter", ja: "例: 15:30 電話 — Enter", pt: "ex.: 15:30 ligar — Enter", zh: "例如 15:30 打电话，回车", tw: "例如：15:30 打電話，按 Enter"), inner, pal().dim, DT_LEFT);
         } else {
             text(dc, &format!("{typed}|"), inner, pal().text, DT_LEFT);
         }
         fill(dc, add, pal().accent, sc(10)); // g() only paints while hovered, so the button itself is drawn first
         g(Act::RemAdd, add, pal().accent, mix(pal().accent, pal().text, 0.25), sc(10));
-        text(dc, t!("Добавить", "Add", ja: "追加", pt: "Add", zh: "添加"), add, pal().bg, DT_CENTER);
+        text(dc, t!("Добавить", "Add", ja: "追加", pt: "Add", zh: "添加", tw: "新增"), add, pal().bg, DT_CENTER);
         if REM_PAST.get() {
-            text(dc, t!("Это время уже прошло: выберите другое", "That time has already passed: pick a later one", ja: "その時刻は過ぎています: 後の時刻を指定してください", pt: "Esse horário já passou: escolha um mais tarde", zh: "该时间已过：请选择之后的时间"), r(20, CAL_H + 74, w - 20, CAL_H + 100), WARN, DT_LEFT);
+            text(dc, t!("Это время уже прошло: выберите другое", "That time has already passed: pick a later one", ja: "その時刻は過ぎています: 後の時刻を指定してください", pt: "Esse horário já passou: escolha um mais tarde", zh: "该时间已过：请选择之后的时间", tw: "該時間已過：請選擇較晚的時間"), r(20, CAL_H + 74, w - 20, CAL_H + 100), WARN, DT_LEFT);
         }
         for (i, rm) in rems.iter().take(REM_ROWS).enumerate() {
             let top = CAL_H + 74 + 30 * i as i32;
@@ -498,7 +498,7 @@ pub(super) unsafe fn paint_wifi(dc: HDC, k: Kind, w: i32, f_txt: HFONT, f_small:
                 if nets.is_empty() {
                     SelectObject(dc, f_txt);
                     let label = if !NET_READY.get() {
-                        t!("Поиск сетей…", "Looking for networks…", ja: "ネットワークを検索中…", pt: "Procurando redes…", zh: "正在查找网络…")
+                        t!("Поиск сетей…", "Looking for networks…", ja: "ネットワークを検索中…", pt: "Procurando redes…", zh: "正在查找网络…", tw: "正在尋找網路…")
                     } else if on {
                         t!("Рядом нет сетей", "No networks nearby", ja: "近くにネットワークがありません", pt: "Nenhuma rede por perto", zh: "附近没有网络", es: "No hay redes cerca", de: "Keine Netzwerke in der Nähe", fr: "Aucun réseau à proximité", tr: "Yakında ağ yok", tw: "附近沒有網路")
                     } else {
@@ -517,8 +517,8 @@ pub(super) unsafe fn paint_wifi(dc: HDC, k: Kind, w: i32, f_txt: HFONT, f_small:
                 }
                 for (i, n) in nets.iter().enumerate() {
                     let rc = rs[i].0;
-                    // rows fade in one after another when the panel opens
-                    let t = ease(((age - 40.0 * i as f32) / 220.0).clamp(0.0, 1.0));
+                    // rows fade in one after another when the panel opens (all there at once with animation effects off)
+                    let t = if winrust_common::motion::enabled() { ease(((age - 40.0 * i as f32) / 220.0).clamp(0.0, 1.0)) } else { 1.0 };
                     if t < 1.0 {
                         BUSY.set(true);
                     }
@@ -545,7 +545,7 @@ pub(super) unsafe fn paint_wifi(dc: HDC, k: Kind, w: i32, f_txt: HFONT, f_small:
                         match conn {
                             _ if !online => (t!("Подключено, без интернета", "Connected, no internet", ja: "接続済み、インターネットなし", pt: "Conectado, sem internet", zh: "已连接，无 Internet", es: "Conectado, sin internet", de: "Verbunden, kein Internet", fr: "Connecté, sans accès à Internet", tr: "Bağlı, internet yok", tw: "已連線，沒有網際網路").into(), WARN),
                             // under the pointer the line shows the link details instead
-                            Some((_, _, rx, tx)) if open => (format!("↓{rx} ↑{tx} {} · {}", t!("Мбит/с", "Mbps", ja: "Mbps", pt: "Mbps", zh: "Mbps", de: "Mbit/s", fr: "Mbit/s"), auth_name(n.auth)), pal().dim),
+                            Some((_, _, rx, tx)) if open => (format!("↓{rx} ↑{tx} {} · {}", t!("Мбит/с", "Mbps", ja: "Mbps", pt: "Mbps", zh: "Mbps", de: "Mbit/s", fr: "Mbit/s", tw: "Mbps"), auth_name(n.auth)), pal().dim),
                             Some((_, phy, ..)) => (format!("{} · {phy} · {q}%", t!("Подключено", "Connected", ja: "接続済み", pt: "Conectado", zh: "已连接", es: "Conectado", de: "Verbunden", fr: "Connecté", tr: "Bağlı", tw: "已連線")), pal().dim),
                             None => (format!("{} · {q}%", t!("Подключено", "Connected", ja: "接続済み", pt: "Conectado", zh: "已连接", es: "Conectado", de: "Verbunden", fr: "Connecté", tr: "Bağlı", tw: "已連線")), pal().dim),
                         }
@@ -609,10 +609,10 @@ pub(super) unsafe fn paint_wifi(dc: HDC, k: Kind, w: i32, f_txt: HFONT, f_small:
             SelectObject(dc, f_txt);
             text(dc, "VPN", vr, pal().accent, DT_CENTER);
         }
-        // the right-click menu unfolds downward from where it was opened
+        // the right-click menu unfolds downward from where it was opened (drawn whole with animation effects off)
         if let Some((ssid, mx, my, t0)) = CTX.with_borrow(|c| c.clone()) {
             let items = ctx_items(&ssid);
-            let t = ease((now_ms().saturating_sub(t0) as f32 / 150.0).min(1.0));
+            let t = if winrust_common::motion::enabled() { ease((now_ms().saturating_sub(t0) as f32 / 150.0).min(1.0)) } else { 1.0 };
             if t < 1.0 {
                 BUSY.set(true);
             }
@@ -817,17 +817,6 @@ unsafe fn draw_drag_ghost(dc: HDC, d: PinDrag, pin_items: &[crate::start_pins::S
     draw_pin_tile(dc, ghost, &item, apps, card, f_small, f_txt, px);
 }
 
-/// What the question's red button does.
-fn power_verb(p: u8) -> &'static str {
-    match p {
-        0 => t!("Заблокировать", "Lock", ja: "ロック", pt: "Bloquear", zh: "锁屏", es: "Bloquear", de: "Sperren", fr: "Verrouiller", tr: "Kilitle", tw: "鎖定"),
-        1 => t!("Сон", "Sleep", ja: "スリープ", pt: "Suspender", zh: "睡眠", es: "Suspender", de: "Energie sparen", fr: "Veille", tr: "Uyku", tw: "睡眠"),
-        2 => t!("Перезагрузить", "Restart", ja: "再起動", pt: "Reiniciar", zh: "重启", es: "Reiniciar", de: "Neu starten", fr: "Redémarrer", tr: "Yeniden başlat", tw: "重新啟動"),
-        3 => t!("Выключить", "Shut down", ja: "シャットダウン", pt: "Desligar", zh: "关机", es: "Apagar", de: "Herunterfahren", fr: "Arrêter", tr: "Kapat", tw: "關機"),
-        _ => t!("Гибернация", "Hibernate", ja: "休止状態", pt: "Hibernar", zh: "休眠", es: "Hibernar", de: "Ruhezustand", fr: "Veille prolongée", tr: "Hazırda beklet", tw: "休眠"),
-    }
-}
-
 unsafe fn draw_start_footer(dc: HDC, w: i32, h: i32, f_glyph: HFONT, f_small: HFONT, over: Option<Act>) {
     let n = power_order().len() as i32;
     for (rc, a) in power_rects(w, h) {
@@ -844,14 +833,14 @@ unsafe fn draw_start_footer(dc: HDC, w: i32, h: i32, f_glyph: HFONT, f_small: HF
                 fill(dc, rc, rest, sc(8));
                 glow(dc, key, over == Some(a), rc, rest, BAD, sc(8));
                 SelectObject(dc, f_small);
-                text(dc, power_verb(p), rc, pal().text, DT_CENTER);
+                text(dc, crate::power_verb(p), rc, pal().text, DT_CENTER);
             }
             Act::PowerNo => {
                 let rest = mix(pal().bg, pal().hover, 0.6);
                 fill(dc, rc, rest, sc(8));
                 glow(dc, key, over == Some(a), rc, rest, pal().hover, sc(8));
                 SelectObject(dc, f_small);
-                text(dc, t!("Отмена", "Cancel", ja: "キャンセル", pt: "Cancelar", zh: "取消", es: "Cancelar", de: "Abbrechen", fr: "Annuler", tr: "İptal", tw: "取消"), rc, pal().text, DT_CENTER);
+                text(dc, crate::power_cancel(), rc, pal().text, DT_CENTER);
             }
             _ => {}
         }
@@ -976,7 +965,7 @@ pub(super) unsafe fn paint_start(dc: HDC, _k: Kind, w: i32, h: i32, f_txt: HFONT
                 let pulse = match item {
                     crate::start_pins::StartItem::App(path) => JUST.with_borrow(|j| {
                         let age = now_ms().saturating_sub(j.1) as f32 / 1200.0;
-                        if age < 1.0 && !j.0.is_empty() && path.eq_ignore_ascii_case(&j.0) { (1.0 - age) * (1.0 - age) } else { 0.0 }
+                        if winrust_common::motion::enabled() && age < 1.0 && !j.0.is_empty() && path.eq_ignore_ascii_case(&j.0) { (1.0 - age) * (1.0 - age) } else { 0.0 }
                     }),
                     _ => 0.0,
                 };
@@ -1012,6 +1001,8 @@ pub(super) unsafe fn paint_start(dc: HDC, _k: Kind, w: i32, h: i32, f_txt: HFONT
                 if sel && !*tile {
                     fill(dc, RECT { left: rc.left, top: rc.top + sc(10), right: rc.left + sc(3), bottom: rc.bottom - sc(10) }, pal().accent, sc(3));
                 }
+                let recent = layout.horizontal_recent && *idx < layout.recent_count;
+                let icon_size = if recent { px.min(sc(28)).min((rc.right - rc.left - sc(8)).max(1)) } else { px };
                 let folder = app.path_str.strip_prefix(GROUP);
                 if folder.is_some() {
                     SelectObject(dc, f_glyph);
@@ -1021,13 +1012,15 @@ pub(super) unsafe fn paint_start(dc: HDC, _k: Kind, w: i32, h: i32, f_txt: HFONT
                 } else {
                     let ic = cached_icon(&app.path, px);
                     if !ic.is_null() {
-                        let (ix, iy) = if *tile { ((rc.left + rc.right - px) / 2, rc.top + sc(12)) } else { (rc.left + sc(13), (rc.top + rc.bottom - px) / 2) };
-                        crate::mac::draw_icon(dc, ic, ix as f32, iy as f32, px as f32, 0.0);
+                        let (ix, iy) = if *tile { ((rc.left + rc.right - icon_size) / 2, rc.top + sc(if recent { 7 } else { 12 })) } else { (rc.left + sc(13), (rc.top + rc.bottom - icon_size) / 2) };
+                        crate::mac::draw_icon(dc, ic, ix as f32, iy as f32, icon_size as f32, 0.0);
                     }
                 }
                 if *tile {
                     SelectObject(dc, f_small);
-                    text(dc, &app.name, RECT { left: rc.left + sc(6), top: rc.top + sc(16) + px, right: rc.right - sc(6), bottom: rc.bottom - sc(6) }, pal().text, DT_CENTER);
+                    let inset = sc(6).min((rc.right - rc.left) / 4);
+                    let label_top = rc.top + sc(if recent { 12 } else { 16 }) + icon_size;
+                    text(dc, &app.name, RECT { left: rc.left + inset, top: label_top, right: rc.right - inset, bottom: rc.bottom - sc(6) }, pal().text, DT_CENTER);
                     SelectObject(dc, f_txt);
                     continue;
                 }

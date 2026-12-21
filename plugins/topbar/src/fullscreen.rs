@@ -259,6 +259,21 @@ pub(super) fn hide_for_fullscreen(fullscreen: bool, start_open: bool) -> bool {
     fullscreen && !start_open
 }
 
+/// The pointer is on the primary screen. `sw` / `sh` themselves count: when Windows scales coordinates for this process,
+/// the last pixel at the right or bottom edge rounds up to them, and auto-hide never came back there (#1036).
+fn on_primary(x: i32, y: i32, sw: i32, sh: i32) -> bool {
+    x >= 0 && x <= sw && y >= 0 && y <= sh
+}
+
+#[cfg(test)]
+#[test]
+fn a_pointer_rounded_to_the_far_edge_is_still_on_the_screen() {
+    assert!(on_primary(1365, 300, 1365, 768)); // 2047 of 2048 pixels seen at 150 %
+    assert!(on_primary(600, 768, 1365, 768));
+    assert!(!on_primary(1366, 300, 1365, 768));
+    assert!(!on_primary(-1, 300, 1365, 768));
+}
+
 pub(super) unsafe fn fs_update(hwnd: HWND) {
     update_remote_fg(GetForegroundWindow());
     second::update(hwnd);
@@ -272,7 +287,7 @@ pub(super) unsafe fn fs_update(hwnd: HWND) {
     let [ml, mt, mr, mb] = crate::barmon::rect();
     let (sw, sh) = (mr - ml, mb - mt);
     let (left, top) = (ml, mt);
-    let on_main = pt.x >= ml && pt.x < mr && pt.y >= mt && pt.y < mb;
+    let on_main = on_primary(pt.x - ml, pt.y - mt, sw, sh);
     let over = (on_main && if vert() {
         if i18n::style::side() == i18n::style::Side::Left { pt.x <= left || (pt.x < left + bar_h() && BAR_P.get() > 0.0) } else { pt.x >= left + sw - 1 || (pt.x >= left + sw - bar_h() && BAR_P.get() > 0.0) }
     } else if at_top() { pt.y <= top || (pt.y < top + bar_h() && BAR_P.get() > 0.0) } else { pt.y >= top + sh - 1 || (pt.y >= top + sh - bar_h() - dock_gap() && BAR_P.get() > 0.0) }) || shelf::under(pt);
@@ -294,8 +309,13 @@ pub(super) unsafe fn fs_update(hwnd: HWND) {
         let watch = !fs && hides;
         if watch && !EDGE.get().0 {
             SetTimer(hwnd, 44, 20, None);
+        } else if !watch && EDGE.get().0 {
+            KillTimer(hwnd, 44);
         }
         EDGE.set((watch, delay));
+    } else if EDGE.get().0 {
+        KillTimer(hwnd, 44);
+        EDGE.set((false, 0));
     }
     let desk = !fs && hides && now.saturating_sub(DESK_T.get()) >= delay;
     if DESK_HIDE.swap(desk, Relaxed) != desk {
@@ -308,6 +328,14 @@ pub(super) unsafe fn fs_update(hwnd: HWND) {
             fly::close_now();
             hide_tip(hwnd);
             thumbs::hide_preview();
+        } else {
+            // coming back: re-assert the appbar strip and the work area at once. A fullscreen app can leave the
+            // work area reset on the way out (#601), and Explorer's answer to our last correction is then the
+            // only word — with the drift gate quiet, maximized windows sat under the bar for up to a minute
+            // (the "windows under the taskbar after a fullscreen video" report). One place() now, and the gate
+            // is fresh for whatever Explorer answers with.
+            reset_drift_gate();
+            place(hwnd);
         }
         bar_anim(hwnd);
     }

@@ -3,25 +3,62 @@
 
 use super::*;
 
-pub(super) static BIN_ASKING: AtomicBool = AtomicBool::new(false);
 thread_local! {
     pub(super) static DESK_IL: std::cell::Cell<isize> = const { std::cell::Cell::new(0) };
     pub(super) static DESK_FONT: std::cell::Cell<isize> = const { std::cell::Cell::new(0) };
     pub(super) static DESK_ICON_MAP: std::cell::RefCell<std::collections::HashMap<i32, i32>> = std::cell::RefCell::new(std::collections::HashMap::new());
 }
 
+type BinStamp = Vec<(String, Option<std::time::SystemTime>)>;
+
+fn bin_query_needed(last: Option<&BinStamp>, now: &BinStamp, known: bool) -> bool {
+    !known || last.map(Vec::as_slice) != Some(now.as_slice())
+}
+
+/// Write times of each local drive's user `$Recycle.Bin\<sid>` folder; no handle is kept open (safe for eject).
+fn bin_stamp(sid: &str) -> BinStamp {
+    recycle::drives()
+        .into_iter()
+        .map(|root| {
+            let mtime = fs::metadata(format!(r"{root}$Recycle.Bin\{sid}")).and_then(|m| m.modified()).ok();
+            (root, mtime)
+        })
+        .collect()
+}
+
+fn wake_bin_worker() {
+    use std::sync::{OnceLock, mpsc::{SyncSender, sync_channel}};
+    static BIN_TX: OnceLock<SyncSender<()>> = OnceLock::new();
+    let tx = BIN_TX.get_or_init(|| {
+        let (tx, rx) = sync_channel::<()>(1);
+        std::thread::spawn(move || {
+            use windows_sys::Win32::UI::Shell::{SHQUERYRBINFO, SHQueryRecycleBinW};
+            let sid = recycle::user_sid();
+            let mut last: Option<BinStamp> = None;
+            while rx.recv().is_ok() {
+                let stamp = sid.as_deref().map(bin_stamp);
+                let known = BIN_FULL.load(Relaxed) != 0;
+                if let Some(now) = stamp.as_ref() {
+                    if !bin_query_needed(last.as_ref(), now, known) { continue; }
+                }
+                let mut q = SHQUERYRBINFO { cbSize: size_of::<SHQUERYRBINFO>() as u32, i64Size: 0, i64NumItems: 0 };
+                if unsafe { SHQueryRecycleBinW(ptr::null(), &mut q) } >= 0 {
+                    BIN_FULL.store(if q.i64NumItems > 0 { 2 } else { 1 }, Relaxed);
+                    last = stamp;
+                }
+            }
+        });
+        tx
+    });
+    let _ = tx.try_send(());
+}
+
 pub(super) fn is_bin(p: &std::path::Path) -> bool { p.file_name().is_some_and(|n| n == BIN) }
 
 /// The desktop's 2 s timer: the bin icon turns empty / full when its contents change, whoever emptied or filled it.
 pub(super) fn follow_bin(list: HWND) {
-    if !BIN_ASKING.swap(true, Relaxed) {
-        std::thread::spawn(|| {
-            use windows_sys::Win32::UI::Shell::{SHQUERYRBINFO, SHQueryRecycleBinW};
-            let mut q = SHQUERYRBINFO { cbSize: size_of::<SHQUERYRBINFO>() as u32, i64Size: 0, i64NumItems: 0 };
-            if unsafe { SHQueryRecycleBinW(ptr::null(), &mut q) } >= 0 { BIN_FULL.store(if q.i64NumItems > 0 { 2 } else { 1 }, Relaxed); }
-            BIN_ASKING.store(false, Relaxed);
-        });
-    }
+    if bin_hidden() { return; }
+    wake_bin_worker();
     let now = BIN_FULL.load(Relaxed);
     if now == 0 || BIN_SHOWN.replace(now) == now { return; }
     let i = ST.with_borrow_mut(|st| st.rows.iter_mut().position(|r| r.name == BIN).inspect(|&i| st.rows[i].icon = -1));
@@ -185,8 +222,23 @@ pub(super) unsafe fn bg_menu(h: HWND, at: Option<POINT>) {
     let disk = env::var_os("ProgramFiles").map(|p| PathBuf::from(p).join(r"winrust-disk\wiztree.exe")).filter(|p| p.is_file());
     let paste_lbl = t!("Вставить", "Paste", ja: "貼り付け", pt: "Colar", zh: "粘贴", es: "Pegar", de: "Einfügen", fr: "Coller", tr: "Yapıştır", tw: "貼上");
     let new = CreatePopupMenu();
-    menu::item(new, 1, "\u{E8F4}", new_folder_label(), false);
-    menu::item(new, 2, "\u{E8A5}", new_text_label(), false);
+    // IDs high above the other menu items (layouts use 1000+) so the two ranges never overlap.
+    const NEW_ID: i32 = 5000; // New folder, the registry's ShellNew types and the text file fallback
+    const NEW_TYPE_ID: i32 = 4999; // "New file type…" at the bottom of the New submenu
+    let new_kinds = newfile::kinds();
+    let mut new_icons = Vec::new();
+    for (i, k) in new_kinds.iter().enumerate() {
+        let bmp = newfile::icon_bitmap(k);
+        let id = NEW_ID as usize + i;
+        if bmp.is_null() {
+            menu::item(new, id, if k.is_folder() { "\u{E8F4}" } else { "\u{E8A5}" }, &k.label, false);
+        } else {
+            menu::item_icon(new, id, &k.label, bmp);
+            new_icons.push(bmp);
+        }
+    }
+    menu::sep(new);
+    menu::item(new, NEW_TYPE_ID as usize, "\u{E710}", t!("Добавить тип файла…", "Add new file type…", ja: "ファイルの種類を追加…", pt: "Adicionar tipo de arquivo…", zh: "新建文件类型…", es: "Agregar tipo de archivo…", de: "Dateityp hinzufügen…", fr: "Ajouter un type de fichier…", tr: "Dosya türü ekle…", tw: "新增檔案類型…"), false);
     menu::submenu(m, "\u{E710}", new_label(), new);
     if sh::can_paste() { menu::item(m, 3, "\u{E77F}", paste_lbl, false); } else { menu::item_off(m, 3, "\u{E77F}", paste_lbl); }
     if console_dir(&cur_dir()) {
@@ -215,13 +267,22 @@ pub(super) unsafe fn bg_menu(h: HWND, at: Option<POINT>) {
         menu::item(sort, 31, "\u{E74B}", t!("По убыванию", "Descending", ja: "降順", pt: "Decrescente", zh: "降序", es: "Descendente", de: "Absteigend", fr: "Décroissant", tr: "Azalan", tw: "遞減"), !asc);
         menu::sep(sort);
         menu::item(sort, 14, "\u{E8B7}", t!("Папки сверху", "Folders first", ja: "フォルダーを先頭に表示", pt: "Pastas primeiro", zh: "文件夹优先", es: "Carpetas primero", de: "Ordner zuerst", fr: "Dossiers en premier", tr: "Önce klasörler", tw: "資料夾優先"), !mixed_marker().exists());
+        if !this_pc(&cur_dir()) {
+            let views = CreatePopupMenu();
+            viewmode::append(views);
+            menu::submenu(m, "\u{E890}", viewmode::title(), views);
+        }
         menu::submenu(m, "\u{E8CB}", t!("Сортировка", "Sort by", ja: "並べ替え", pt: "Classificar por", zh: "排序方式", es: "Ordenar por", de: "Sortieren nach", fr: "Trier par", tr: "Sırala", tw: "排序方式"), sort);
         menu::item(m, 15, "\u{E91B}", t!("Предпросмотр при наведении", "Preview on hover", ja: "ポイントしてプレビュー", pt: "Pré-visualizar ao passar o mouse", zh: "悬停预览", es: "Vista previa al pasar el ratón", de: "Vorschau beim Zeigen", fr: "Aperçu au survol", tr: "Üzerine gelince önizle", tw: "游標懸停預覽"), !preview::off_marker().exists());
         // the same switch as Ctrl+H, here because nobody finds the shortcut (#264)
         menu::item(m, 16, "\u{E7B3}", t!("Скрытые элементы", "Hidden items", ja: "隠しファイル", pt: "Itens ocultos", zh: "隐藏的项目", es: "Elementos ocultos", de: "Ausgeblendete Elemente", fr: "Éléments masqués", tr: "Gizli öğeler", tw: "隱藏的項目"), SHOW_HIDDEN.load(Relaxed));
         menu::item(m, 13, "\u{E81C}", t!("Группировать по дате", "Group by date", ja: "日付でグループ化", pt: "Agrupar por data", zh: "按日期分组", es: "Agrupar por fecha", de: "Nach Datum gruppieren", fr: "Grouper par date", tr: "Tarihe göre grupla", tw: "依日期分組"), group_on(&cur_dir()));
         menu::item(m, 32, "\u{E737}", t!("Все папки в одном окне", "All folders in one window", ja: "すべてのフォルダーを 1 つのウィンドウで", pt: "Todas as pastas em uma janela", zh: "所有文件夹使用同一窗口", es: "Todas las carpetas en una ventana", de: "Alle Ordner in einem Fenster", fr: "Tous les dossiers dans une seule fenêtre", tr: "Tüm klasörler tek pencerede", tw: "所有資料夾使用同一視窗"), single_marker().exists());
+        menu::item(m, 47, "\u{E9D9}", t!("Автовычисление размеров папок", "Auto-calculate folder sizes", ja: "フォルダーサイズを自動計算", pt: "Calcular tamanho das pastas automaticamente", zh: "自动计算文件夹大小", es: "Calcular tamaño de carpetas automáticamente", de: "Ordnergrößen automatisch berechnen", fr: "Calculer automatiquement la taille des dossiers", tr: "Klasör boyutlarını otomatik hesapla", tw: "自動計算資料夾大小", ko: "폴더 크기 자동 계산", cs: "Automaticky počítat velikost složek"), auto_sizes_marker().exists());
         menu::sep(m);
+        if can_calc_folder_sizes(&cur_dir()) && ST.with_borrow(|st| st.rows.iter().chain(st.hidden.iter().flatten()).any(|r| r.dir && !r.hdr)) {
+            menu::item(m, 46, "\u{E9D9}", calc_all_sizes_label(), false);
+        }
         menu::item(m, 4, "\u{E72C}", t!("Обновить", "Refresh", ja: "最新の情報に更新", pt: "Atualizar", zh: "刷新", es: "Actualizar", de: "Aktualisieren", fr: "Actualiser", tr: "Yenile", tw: "重新整理"), false);
         if disk.is_some() { menu::item(m, 6, "\u{EDA2}", t!("Занятое место (WinRust Disk)", "Disk usage (WinRust Disk)", ja: "ディスク使用量 (WinRust Disk)", pt: "Uso do disco (WinRust Disk)", zh: "磁盘占用（WinRust Disk）", es: "Uso del disco (WinRust Disk)", de: "Speicherbelegung (WinRust Disk)", fr: "Utilisation du disque (WinRust Disk)", tr: "Disk kullanımı (WinRust Disk)", tw: "磁碟使用量（WinRust Disk）"), false); }
         menu::item(m, 5, "\u{E946}", t!("Свойства", "Properties", ja: "プロパティ", pt: "Propriedades", zh: "属性", es: "Propiedades", de: "Eigenschaften", fr: "Propriétés", tr: "Özellikler", tw: "內容"), false);
@@ -233,19 +294,18 @@ pub(super) unsafe fn bg_menu(h: HWND, at: Option<POINT>) {
         menu::submenu(m, "\u{E8CB}", t!("Сортировка", "Sort by", ja: "並べ替え", pt: "Classificar por", zh: "排序方式", es: "Ordenar por", de: "Sortieren nach", fr: "Trier par", tr: "Sırala", tw: "排序方式"), sort);
         let view = CreatePopupMenu();
         let sizes = CreatePopupMenu();
-        for (id, size) in [(40usize, 75), (41, 85), (42, 100), (43, 125)] {
-            menu::item(sizes, id, "\u{E8A9}", &format!("{size}%"), desktop_scale() == size);
+        // Explorer's three names, plus the step between that only we have
+        for (id, size, name) in [(43usize, 125, Some(viewmode::large_label())), (42, 100, Some(viewmode::medium_label())), (41, 85, None), (40, 75, Some(viewmode::small_label()))] {
+            menu::item(sizes, id, "\u{E8A9}", &name.map_or_else(|| format!("{size}%"), |n| format!("{n} ({size}%)")), desktop_scale() == size);
         }
         menu::submenu(view, "\u{E8A9}", t!("Размер значков рабочего стола", "Desktop icon size", ja: "デスクトップ アイコンのサイズ", pt: "Tamanho dos ícones da área de trabalho", zh: "桌面图标大小", es: "Tamaño de los iconos del escritorio", de: "Größe der Desktopsymbole", fr: "Taille des icônes du bureau", tr: "Masaüstü simge boyutu", tw: "桌面圖示大小"), sizes);
-        let lbl = if desktop_scale() < 100 { t!("Крупные значки", "Large icons", ja: "大きいアイコン", pt: "Ícones grandes", zh: "大图标", es: "Íconos grandes", de: "Große Symbole", fr: "Grandes icônes", tr: "Büyük simgeler", tw: "大圖示") } else { t!("Мелкие значки", "Small icons", ja: "小さいアイコン", pt: "Ícones pequenos", zh: "小图标", es: "Íconos pequeños", de: "Kleine Symbole", fr: "Petites icônes", tr: "Küçük simgeler", tw: "小圖示") };
-        menu::item(view, 12, "\u{E8A9}", lbl, false);
         menu::item(view, 11, "\u{E80A}", t!("Выровнять значки", "Arrange icons", ja: "アイコンの整列", pt: "Alinhar ícones", zh: "排列图标", es: "Organizar íconos", de: "Symbole anordnen", fr: "Organiser les icônes", tr: "Simgeleri düzenle", tw: "排列圖示"), false);
         let lbl = if icons_hidden() { t!("Показать значки рабочего стола", "Show desktop icons", ja: "デスクトップ アイコンを表示", pt: "Mostrar ícones da área de trabalho", zh: "显示桌面图标", es: "Mostrar íconos del escritorio", de: "Desktopsymbole anzeigen", fr: "Afficher les icônes du bureau", tr: "Masaüstü simgelerini göster", tw: "顯示桌面圖示") } else { t!("Скрыть значки рабочего стола", "Hide desktop icons", ja: "デスクトップ アイコンを非表示", pt: "Ocultar ícones da área de trabalho", zh: "隐藏桌面图标", es: "Ocultar íconos del escritorio", de: "Desktopsymbole ausblenden", fr: "Masquer les icônes du bureau", tr: "Masaüstü simgelerini gizle", tw: "隱藏桌面圖示") };
         menu::item(view, 7, "\u{E7B3}", lbl, false);
         menu::item(view, 45, "\u{E74D}", t!("Показать корзину", "Show Recycle Bin", ja: "ごみ箱を表示", pt: "Mostrar Lixeira", zh: "显示回收站", es: "Mostrar Papelera de reciclaje", de: "Papierkorb anzeigen", fr: "Afficher la Corbeille", tr: "Geri Dönüşüm Kutusu'nu göster", tw: "顯示資源回收筒", ko: "휴지통 표시"), !bin_hidden());
         menu::item(view, 44, "\u{E790}", t!("Стиль WinRust для меню значков", "Use WinRust theme for icon menus",
             ja: "アイコンのメニューに WinRust テーマを使う", pt: "Usar o tema WinRust nos menus dos ícones",
-            zh: "图标右键菜单使用 WinRust 主题"), desktop_menu_theme().exists());
+            zh: "图标右键菜单使用 WinRust 主题", tw: "圖示選單使用 WinRust 佈景主題"), desktop_menu_theme().exists());
         menu::submenu(m, "\u{E890}", t!("Просмотр", "View", ja: "表示", pt: "Exibir", zh: "查看", es: "Ver", de: "Ansicht", fr: "Affichage", tr: "Görünüm", tw: "檢視"), view);
         layouts_menu.append(m, layouts::Store::local());
         menu::sep(m);
@@ -257,11 +317,33 @@ pub(super) unsafe fn bg_menu(h: HWND, at: Option<POINT>) {
         menu::item(m, 36, "\u{E771}", t!("Персонализация", "Personalize", ja: "個人用設定", pt: "Personalizar", zh: "个性化", es: "Personalizar", de: "Anpassen", fr: "Personnaliser", tr: "Kişiselleştir", tw: "個人化"), false);
     }
     let id = menu::track_at(h, m, at);
+    for b in new_icons { windows_sys::Win32::Graphics::Gdi::DeleteObject(b as _); }
     let dir = cur_dir();
     match id {
+        id if id == NEW_TYPE_ID => {
+            newfile::add_type_dialog(h);
+            return;
+        }
+        id if id >= NEW_ID && ((id - NEW_ID) as usize) < new_kinds.len() => {
+            let made = newfile::create_kind(&dir, &new_kinds[(id - NEW_ID) as usize]);
+            reload(h);
+            rename_new(made);
+            return;
+        }
         90 | 91 | 1000.. if desk() => return layouts_menu.run(h, id),
         7 => return set_icons_hidden(!icons_hidden()), // the list is still filled: no reload (#267)
+        46 => { calc_dir_folder_sizes(h, false, None); return; }
+        47 => {
+            flip_marker(&auto_sizes_marker());
+            if auto_sizes_marker().exists() {
+                maybe_auto_calc_folder_sizes(h, &dir);
+            } else {
+                cancel_dir_sizes();
+            }
+            return;
+        }
         45 => flip_marker(&bin_hidden_marker()), // the reload below adds or removes the Recycle Bin row (#1073)
+        50..=54 => return viewmode::pick(h, id as usize),
         44 => return flip_marker(&desktop_menu_theme()),
         16 => { SHOW_HIDDEN.fetch_xor(true, Relaxed); } // the reload below lists them
         17 => open_cmd(&dir),
@@ -277,7 +359,6 @@ pub(super) unsafe fn bg_menu(h: HWND, at: Option<POINT>) {
         19 => open_code(h, std::slice::from_ref(&dir)),
         32 => flip_marker(&single_marker()),
         40..=43 => set_desktop_scale(DESKTOP_SIZES[id as usize - 40]), // keep saved icon positions, mapped to the new grid
-        12 => set_desktop_scale(if desktop_scale() < 100 { 100 } else { 75 }), // the grid changes with the size: icons are laid out again
         8..=11 => { // the saved cells are dropped: reload lays every icon out again, down the columns in sort order
             if !layouts::before_arrange(h) { return; }
             if id != 11 { SORT_COL.store([0, 1, 3][id as usize - 8], Relaxed); SORT_ASC.store(true, Relaxed); }
@@ -286,15 +367,12 @@ pub(super) unsafe fn bg_menu(h: HWND, at: Option<POINT>) {
             let drive: String = dir.to_string_lossy().chars().take(2).collect();
             if let Some(exe) = disk { let _ = std::process::Command::new(exe).arg(drive).spawn(); }
         }
-        1 | 2 => {
-            create_entry(h, &dir, id == 1);
-            return;
-        }
         3 => paste(h, &dir),
         5 => properties(&dir),
         _ => {}
     }
     if id != 0 { reload(h); }
+    if id == 23 && !desk() { calc_dir_folder_sizes(h, true, None); }
 }
 
 pub(super) struct DesktopGuard(HANDLE);
@@ -335,7 +413,24 @@ fn claim_named_desktop_mutex(name: &str) -> Option<DesktopGuard> {
 
 #[cfg(test)]
 mod tests {
-    use super::claim_named_desktop_mutex;
+    use super::{bin_query_needed, claim_named_desktop_mutex};
+    use std::time::{Duration, UNIX_EPOCH};
+
+    #[test]
+    fn bin_query_needed_only_when_unknown_or_stamp_changes() {
+        let t1 = UNIX_EPOCH + Duration::from_secs(10);
+        let t2 = UNIX_EPOCH + Duration::from_secs(20);
+        let s1 = vec![("C:\\".to_string(), Some(t1))];
+        let s2 = vec![("C:\\".to_string(), Some(t2))];
+        let s_drive = vec![("C:\\".to_string(), Some(t1)), ("D:\\".to_string(), None)];
+        let s_none = vec![("C:\\".to_string(), None)];
+        assert!(bin_query_needed(None, &s1, false));
+        assert!(bin_query_needed(Some(&s1), &s1, false));
+        assert!(!bin_query_needed(Some(&s1), &s1, true));
+        assert!(bin_query_needed(Some(&s1), &s2, true));
+        assert!(bin_query_needed(Some(&s1), &s_drive, true));
+        assert!(bin_query_needed(Some(&s_none), &s1, true));
+    }
 
     #[test]
     fn desktop_mutex_allows_only_one_owner_until_dropped() {

@@ -6,9 +6,9 @@
 
 <p align="center">
   <a href="https://winrust.dev"><img src="https://img.shields.io/badge/website-winrust.dev-B7410E?style=for-the-badge" alt="官方网站：winrust.dev"></a>
-  <a href="https://github.com/Lemxy/WinRust/releases/latest"><img src="https://img.shields.io/github/v/release/Lemxy/WinRust?style=for-the-badge&logo=github&label=release&color=B7410E" alt="Latest release"></a>
-  <a href="https://github.com/Lemxy/WinRust/releases"><img src="https://img.shields.io/github/downloads/Lemxy/WinRust/total?style=for-the-badge&label=downloads&color=0078D4" alt="Downloads"></a>
-  <a href="https://github.com/Lemxy/WinRust/actions/workflows/build.yml"><img src="https://img.shields.io/github/actions/workflow/status/Lemxy/WinRust/build.yml?branch=main&style=for-the-badge&logo=githubactions&logoColor=white&label=build" alt="Build"></a>
+  <a href="https://github.com/The-Rustceeans/WinRust/releases/latest"><img src="https://img.shields.io/github/v/release/The-Rustceeans/WinRust?style=for-the-badge&logo=github&label=release&color=B7410E" alt="Latest release"></a>
+  <a href="https://github.com/The-Rustceeans/WinRust/releases"><img src="https://img.shields.io/github/downloads/The-Rustceeans/WinRust/total?style=for-the-badge&label=downloads&color=0078D4" alt="Downloads"></a>
+  <a href="https://github.com/The-Rustceeans/WinRust/actions/workflows/build.yml"><img src="https://img.shields.io/github/actions/workflow/status/The-Rustceeans/WinRust/build.yml?branch=main&style=for-the-badge&logo=githubactions&logoColor=white&label=build" alt="Build"></a>
   <a href="https://discord.gg/5H4r7kBsxP"><img src="https://img.shields.io/badge/Discord-join-5865F2?style=for-the-badge&logo=discord&logoColor=white" alt="Discord"></a>
 </p>
 <p align="center">
@@ -16,12 +16,12 @@
   <img src="https://img.shields.io/badge/made%20with-Rust-B7410E?style=flat-square&logo=rust&logoColor=white" alt="Rust">
   <img src="https://img.shields.io/badge/no-.NET%20%C2%B7%20Electron-6E5494?style=flat-square" alt="No .NET, no Electron">
   <img src="https://img.shields.io/badge/license-MIT%20%7C%20Apache--2.0-555?style=flat-square" alt="License">
-  <a href="https://github.com/Lemxy/WinRust/stargazers"><img src="https://img.shields.io/github/stars/Lemxy/WinRust?style=flat-square&logo=github&color=E3B341" alt="Stars"></a>
+  <a href="https://github.com/The-Rustceeans/WinRust/stargazers"><img src="https://img.shields.io/github/stars/The-Rustceeans/WinRust?style=flat-square&logo=github&color=E3B341" alt="Stars"></a>
 </p>
 
 <p align="center">
   <a href="https://winrust.dev"><b>官网</b></a> ·
-  <a href="https://github.com/Lemxy/WinRust/releases/latest"><b>下载 WinRust.exe</b></a> ·
+  <a href="https://github.com/The-Rustceeans/WinRust/releases/latest"><b>下载 WinRust.exe</b></a> ·
   <a href="#安装">安装</a> ·
   <a href="#装了些什么">包含内容</a> ·
   <a href="#基准测试">基准测试</a> ·
@@ -36,7 +36,7 @@
 > [!WARNING]
 > **请先读这里。** WinRust 会关闭 Windows 搜索、隐藏任务栏，还可以把资源管理器当作外壳关掉。exe 没有代码签名，SmartScreen 会报警。安装程序会先尝试创建还原点（仅在开启“系统保护”时有效，且 24 小时内最多一个），所以仍建议先在一台备用机器或虚拟机里试。
 >
-> **官方网站：[winrust.dev](https://winrust.dev)。** 请只从 [GitHub Releases](https://github.com/Lemxy/WinRust/releases) 下载；`winrust.com` 与本项目无关。
+> **官方网站：[winrust.dev](https://winrust.dev)。** 请只从 [GitHub Releases](https://github.com/The-Rustceeans/WinRust/releases) 下载；`winrust.com` 与本项目无关。
 
 > [!NOTE]
 > [winrust.dev](https://winrust.dev) 已经上线，正在做最后的润色。
@@ -93,7 +93,7 @@
 
 ## 安装
 
-1. 从[最新版本](https://github.com/Lemxy/WinRust/releases/latest)下载 `WinRust.exe`（Windows 10/11，x64）。
+1. 从[最新版本](https://github.com/The-Rustceeans/WinRust/releases/latest)下载 `WinRust.exe`（Windows 10/11，x64）。
 2. 以管理员身份运行它。
 3. 选择 **推荐** 并按 **安装**：磁盘分析、图片查看器和设置；不替换也不删除 Windows 的任何东西。其他组件在 **自己选择** 里挑。列表分为四部分：**外壳**（任务栏和替换资源管理器）、**替换 Windows 程序**（搜索、任务管理器、记事本、计算器等）、**不更改 Windows 的程序** 和 **Windows 清理**。勾选一开始与系统当前状态一致：勾上想要的，取消勾选已安装的组件即可移除。组件会按正确顺序安装；某个失败或被跳过不会中断其它组件，最后一页列出每个组件的结果。
 
@@ -154,7 +154,7 @@ Windows 搜索是可选项：在精简过的 Windows 上（例如去掉 Windows 
 | **photoview** | 一个很快的图片查看器 | 把它加到「打开方式」里（不会成为默认程序） |
 | **wintools** | 自带的记事本、计算器、注册表编辑器、事件查看器、设备管理器、磁盘管理、播放器和通知弹窗。只能格式化、调整大小和删除非系统卷；只显示自己的通知 | 跟随所选的 WinRust 样式。通过 IFEO 替换记事本、计算器、regedit、事件查看器、设备管理器、磁盘管理和 Windows Media Player；卸载后恢复 |
 | **rust-settings** | 用 Rust 写的设置：显示（分辨率、刷新率）、声音（音量）、电源计划和驱动器空间、按应用调音量和选设备、夜间模式、拖动排列显示器、网络适配器、每个适配器上的 Wi-Fi（密码或 802.1X）、VPN 和代理、移动热点（名称、密码）、蓝牙、应用、Windows 更新、磁盘清理、主题、快捷键概览、关于。**右键菜单** 页面可以关闭各程序添加到右键菜单的项目（可恢复，文件管理器重启后生效）。蓝牙文件传输、每个网卡的收发流量、程序的大小和安装日期。**安全**页面显示防病毒和防火墙状态，可运行快速、全面或文件夹扫描、更新病毒定义，并显示最近的检测记录以及 SmartScreen、内存完整性、安全启动和 TPM 的状态；关闭保护会打开 Windows 自带的窗口。 **动态壁纸：**“个性化”页面列出你在 Wallpaper Engine 订阅的视频壁纸，并在桌面图标后面播放（可按显示器分别设置，支持音量、速度、填充或适应、游戏和全屏时暂停）；不支持场景和网页壁纸。也可以添加自己的视频（**“添加视频…”**）。 | 除了一个文件和一个快捷方式，什么都不改。Win+I 和栏上的菜单会打开这个窗口而不是 Windows 设置（只有少数罕见页面仍然打开系统自带的） |
-| **rust-shortcuts** | 快捷键设置（开始菜单里的「WinRust Shortcuts」）：统一查看与调整注册表中 6 个 WinRust 工具（`rust-search`、`topbar`、`rust-explorer`、`rtaskmgr-win32`、`photoview`、`wiztree`）的全局热键和窗口内快捷键，支持按键录制、冲突检测、实时热生效与一键恢复默认。刻意不包含在 `%APPDATA%\WinRust\shortcuts.txt` 中的内容：标准 Windows/对话框/系统外壳快捷键（`Ctrl+C`/`X`/`V`/`A`、`Esc`、`Shift+Delete`、`Alt+Tab`、`Win+1..9` 等）、`wintools`、`rust-settings`、`chrome-rs` 以及 `rust-search` 模组热键。 | 除了一个文件、一个快捷方式和 `%APPDATA%\WinRust\shortcuts.txt`，什么都不改。 |
+| **rust-shortcuts** | 快捷键设置（开始菜单里的「WinRust Shortcuts」）：统一查看与调整注册表中 6 个 WinRust 工具（`rust-search`、`topbar`、`rust-explorer`、`rtaskmgr-win32`、`photoview`、`wiztree`）的全局热键和窗口内快捷键，支持按键录制、冲突检测、实时热生效与一键恢复默认。刻意不包含在 `%APPDATA%\WinRust\shortcuts.txt` 中的内容：标准 Windows/对话框/系统外壳快捷键（`Ctrl+C`/`X`/`V`/`A`、`Esc`、`Shift+Delete`、`Alt+Tab`、`Win+1..9` 等）、`wintools`、`rust-settings` 以及 `rust-search` 模组热键。 | 除了一个文件、一个快捷方式和 `%APPDATA%\WinRust\shortcuts.txt`，什么都不改。 |
 | **debloat** | 关闭：遥测、诊断、Copilot、Recall、开始菜单广告、后台 Edge | 服务和注册表策略；旧值会被保存，卸载时还原。**仅命令行：** `install debloat --yes` |
 | **purge** | 像 Tiny11 那样移除捆绑的垃圾：Clipchamp、新闻、天气、Xbox 覆盖层、Teams、Cortana、小组件、Skype 等等，外加遥测任务 | **不可逆，无法撤销。** 应用会对所有用户和镜像一并移除；应用商店、设置、开始菜单和运行库保留。先运行 `purge.exe`：它只列出清单。**仅命令行：** `install purge --yes`（OneDrive 和 Edge：`purge.exe --apply --onedrive --edge`） |
 
@@ -245,11 +245,11 @@ Windows 搜索是可选项：在精简过的 Windows 上（例如去掉 Windows 
 ## Star 历史
 
 <p align="center">
-  <a href="https://star-history.com/#Lemxy/WinRust&amp;Date">
+  <a href="https://star-history.com/#The-Rustceeans/WinRust&amp;Date">
     <picture>
-      <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=Lemxy/WinRust&amp;type=Date&amp;theme=dark">
-      <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/svg?repos=Lemxy/WinRust&amp;type=Date">
-      <img alt="Lemxy/WinRust 的 Star 历史图表" src="https://api.star-history.com/svg?repos=Lemxy/WinRust&amp;type=Date" width="100%">
+      <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=The-Rustceeans/WinRust&amp;type=Date&amp;theme=dark">
+      <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/svg?repos=The-Rustceeans/WinRust&amp;type=Date">
+      <img alt="The-Rustceeans/WinRust 的 Star 历史图表" src="https://api.star-history.com/svg?repos=The-Rustceeans/WinRust&amp;type=Date" width="100%">
     </picture>
   </a>
 </p>
@@ -258,8 +258,8 @@ Windows 搜索是可选项：在精简过的 Windows 上（例如去掉 Windows 
 
 <p align="center">感谢每一位参与建设 WinRust 的人。</p>
 <p align="center">
-  <a href="https://github.com/Lemxy/WinRust/graphs/contributors">
-    <img src="https://contrib.rocks/image?repo=Lemxy/WinRust" alt="WinRust 贡献者">
+  <a href="https://github.com/The-Rustceeans/WinRust/graphs/contributors">
+    <img src="https://contrib.rocks/image?repo=The-Rustceeans/WinRust" alt="WinRust 贡献者">
   </a>
 </p>
 
@@ -319,7 +319,7 @@ payload.txt     内嵌进安装程序的 exe，以及构建产物放哪里
 payload/        构建出来的那些 exe（不在 git 里）
 scripts/        构建、更新、发布
 ```
-全部是一个 cargo workspace（一份 `Cargo.lock`，所有 exe 都在 `target\release`）。`plugins/rust-search` 和 `plugins/chrome-rs` 单独构建，因为它们需要 `panic = "unwind"`（见 `Cargo.toml`）。
+全部是一个 cargo workspace（一份 `Cargo.lock`，所有 exe 都在 `target\release`）。`plugins/rust-search` 单独构建，因为它需要 `panic = "unwind"`（见 `Cargo.toml`）。
 
 ### 添加一种语言
 
@@ -380,5 +380,5 @@ plugin-launcher autoupdate               (立刻检查一次更新：WinRust-upd
 
 <p align="center">
   <img src="assets/logo.svg" alt="" width="42"><br>
-  <sub>用 Rust 打造 · <a href="https://winrust.dev">winrust.dev</a> · <a href="https://discord.gg/5H4r7kBsxP">Discord</a> · <a href="https://github.com/Lemxy/WinRust/issues/new">反馈问题</a> · 如果 WinRust 对你有帮助，欢迎点个 Star</sub>
+  <sub>用 Rust 打造 · <a href="https://winrust.dev">winrust.dev</a> · <a href="https://discord.gg/5H4r7kBsxP">Discord</a> · <a href="https://github.com/The-Rustceeans/WinRust/issues/new">反馈问题</a> · 如果 WinRust 对你有帮助，欢迎点个 Star</sub>
 </p>

@@ -33,6 +33,7 @@ pub(super) unsafe extern "system" fn snap_proc(_: windows_sys::Win32::UI::Access
         if DRAG_SIZE.get() == (r.right - r.left, r.bottom - r.top) {
             magnet_window(w, r);
         }
+        snap_group::refresh();
         return;
     }
     // resizable, pointer on an edge; physical pixels (topbar itself is only system aware)
@@ -41,6 +42,7 @@ pub(super) unsafe extern "system" fn snap_proc(_: windows_sys::Win32::UI::Access
         Some((_, r)) => snapview::put(w, r),
         None => {}
     }
+    snap_group::refresh();
 }
 
 pub(super) fn stick_file() -> PathBuf {
@@ -122,7 +124,7 @@ pub(super) unsafe fn win_num(n: usize) {
     let w = i.map_or(wins[0], |i| wins[(i + 1) % wins.len()]);
     if wins.len() == 1 && i.is_some() {
         note_minimize(w);
-        ShowWindow(w, SW_MINIMIZE);
+        ShowWindowAsync(w, SW_MINIMIZE);
     } else {
         bring(w);
     }
@@ -230,6 +232,7 @@ pub(super) unsafe fn win_arrow(key: usize, shift: bool) {
     let ctx = windows_sys::Win32::UI::HiDpi::SetThreadDpiAwarenessContext(-4isize as _); // PER_MONITOR_AWARE_V2
     arrow(key, shift);
     windows_sys::Win32::UI::HiDpi::SetThreadDpiAwarenessContext(ctx);
+    snap_group::refresh();
 }
 
 unsafe fn arrow(key: usize, shift: bool) {

@@ -1,7 +1,7 @@
 #![windows_subsystem = "windows"]
 // rust-settings [page]   A small Settings window that does not need Explorer or the Store Settings app.
 // Pages: Display (resolution, refresh rate, scale, orientation, HDR, night light, arrangement of several displays by dragging), Sound (output/input
-// device, volume, mute, volume per app), Power & storage (battery, power plan, drives, disk cleanup), Network (adapters, Wi-Fi on every adapter:
+// device, volume, mute, volume per app), Power & storage (battery, power plan, drives with the disk model and SSD/HDD, disk cleanup), Network (adapters, Wi-Fi on every adapter:
 // radio, connect with a password or 802.1X user name/password, hidden networks, disconnect/forget on right click; mobile hotspot; VPN; proxy), Bluetooth (radio,
 // airplane mode, paired and nearby devices), Apps (installed programs, uninstall), Windows Update (check, install), Personalization, Right-click menu, About.
 // Without `page` (or with a bare ms-settings:, Win+I) it opens the home grid of pages. `page` is a name or an ms-settings: address;
@@ -23,6 +23,7 @@ mod home;
 use handlers::*;
 mod audio;
 mod bt;
+mod disk;
 mod display;
 mod ext;
 mod hotspot;
@@ -170,9 +171,11 @@ enum Cmd {
     PickUpdate(String),
     Wallpaper,
     OpenShortcuts(Option<&'static str>),
-    /// A video from the Workshop: a click plays it.
+    /// A live wallpaper (a video of the user's own, or one of Wallpaper Engine's): a click plays it.
     Video(live::Video),
     LiveOff,
+    /// Wallpaper Engine's own window.
+    Engine,
     /// Asks for a video of the user's own and plays it.
     AddVideo,
     ResetColors,
@@ -368,13 +371,9 @@ const EM_SETMARGINS: u32 = 0xD3;
 unsafe extern "system" fn proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
     unsafe {
         if msg == winrust_common::style::msg() {
-            winrust_common::style::reload(); // the style changed in the topbar menu: repaint in it
+            winrust_common::style::reload(); // the style or UI font changed: repaint in it
             frame(hwnd);
             winrust_common::icons::apply(hwnd, 1);
-            InvalidateRect(hwnd, null(), 0);
-            return 0;
-        }
-        if msg == winrust_common::style::ui_font_msg() {
             sync_ui_font_row(hwnd);
             return 0;
         }
@@ -507,6 +506,44 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> 
                 InvalidateRect(hwnd, null(), 0);
                 0
             }
+            winrust_common::touch::WM_GESTURENOTIFY => {
+                winrust_common::touch::allow_vertical_pan(hwnd);
+                DefWindowProcW(hwnd, msg, wp, lp)
+            }
+            winrust_common::touch::WM_GESTURE if APP.with_borrow(|a| a.pick.is_some()) => {
+                let step = (28 * APP.with_borrow(|a| a.dpi.max(96)) / 96).max(1);
+                if let Some(steps) = winrust_common::touch::vertical_pan_steps(hwnd, lp, step) {
+                    if steps != 0 {
+                        APP.with_borrow_mut(|a| {
+                            if let Some(pk) = a.pick.as_mut() {
+                                let max = pk.items.len().saturating_sub(PICK_MAX);
+                                pk.top = if steps < 0 {
+                                    pk.top.saturating_sub(steps.unsigned_abs() as usize)
+                                } else {
+                                    (pk.top + steps as usize).min(max)
+                                };
+                            }
+                        });
+                        InvalidateRect(hwnd, null(), 0);
+                    }
+                    0
+                } else {
+                    DefWindowProcW(hwnd, msg, wp, lp)
+                }
+            }
+            winrust_common::touch::WM_GESTURE => {
+                let dpi = APP.with_borrow(|a| a.dpi.max(96) as u32);
+                if let Some(dy) = winrust_common::touch::vertical_pan_logical(hwnd, lp, dpi) {
+                    if dy != 0 {
+                        APP.with_borrow_mut(|a| a.hover = None);
+                        clamp_scroll(hwnd, dy);
+                        InvalidateRect(hwnd, null(), 0);
+                    }
+                    0
+                } else {
+                    DefWindowProcW(hwnd, msg, wp, lp)
+                }
+            }
             WM_TIMER if wp == 2 => {
                 let (page, n) = APP.with_borrow_mut(|a| {
                     a.ticks += 1;
@@ -573,6 +610,10 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> 
             }
             WM_KEYDOWN => on_keydown(hwnd, wp),
             WM_DESTROY => {
+                // closed during the countdown: nobody confirmed the new display settings
+                if APP.with_borrow(|a| a.pending > 0) {
+                    display::revert();
+                }
                 PostQuitMessage(0);
                 0
             }
@@ -596,8 +637,10 @@ fn main() {
         return ext::night_helper(); // the colour filter's background process, see ext.rs
     }
     // the bar's quick settings tile switches the same filter as the Display page
-    if let [_, cmd, k] = &args[..] && cmd == "--nightset" {
-        return ext::set_night(k.parse().unwrap_or(0));
+    if let [_, cmd, k] = &args[..] {
+        if cmd == "--nightset" {
+            return ext::set_night(k.parse().unwrap_or(0));
+        }
     }
     audio::init();
     unsafe {

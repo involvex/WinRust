@@ -6,9 +6,9 @@
 
 <p align="center">
   <a href="https://winrust.dev"><img src="https://img.shields.io/badge/website-winrust.dev-B7410E?style=for-the-badge" alt="公式サイト: winrust.dev"></a>
-  <a href="https://github.com/Lemxy/WinRust/releases/latest"><img src="https://img.shields.io/github/v/release/Lemxy/WinRust?style=for-the-badge&logo=github&label=release&color=B7410E" alt="Latest release"></a>
-  <a href="https://github.com/Lemxy/WinRust/releases"><img src="https://img.shields.io/github/downloads/Lemxy/WinRust/total?style=for-the-badge&label=downloads&color=0078D4" alt="Downloads"></a>
-  <a href="https://github.com/Lemxy/WinRust/actions/workflows/build.yml"><img src="https://img.shields.io/github/actions/workflow/status/Lemxy/WinRust/build.yml?branch=main&style=for-the-badge&logo=githubactions&logoColor=white&label=build" alt="Build"></a>
+  <a href="https://github.com/The-Rustceeans/WinRust/releases/latest"><img src="https://img.shields.io/github/v/release/The-Rustceeans/WinRust?style=for-the-badge&logo=github&label=release&color=B7410E" alt="Latest release"></a>
+  <a href="https://github.com/The-Rustceeans/WinRust/releases"><img src="https://img.shields.io/github/downloads/The-Rustceeans/WinRust/total?style=for-the-badge&label=downloads&color=0078D4" alt="Downloads"></a>
+  <a href="https://github.com/The-Rustceeans/WinRust/actions/workflows/build.yml"><img src="https://img.shields.io/github/actions/workflow/status/The-Rustceeans/WinRust/build.yml?branch=main&style=for-the-badge&logo=githubactions&logoColor=white&label=build" alt="Build"></a>
   <a href="https://discord.gg/5H4r7kBsxP"><img src="https://img.shields.io/badge/Discord-join-5865F2?style=for-the-badge&logo=discord&logoColor=white" alt="Discord"></a>
 </p>
 <p align="center">
@@ -16,12 +16,12 @@
   <img src="https://img.shields.io/badge/made%20with-Rust-B7410E?style=flat-square&logo=rust&logoColor=white" alt="Rust">
   <img src="https://img.shields.io/badge/no-.NET%20%C2%B7%20Electron-6E5494?style=flat-square" alt="No .NET, no Electron">
   <img src="https://img.shields.io/badge/license-MIT%20%7C%20Apache--2.0-555?style=flat-square" alt="License">
-  <a href="https://github.com/Lemxy/WinRust/stargazers"><img src="https://img.shields.io/github/stars/Lemxy/WinRust?style=flat-square&logo=github&color=E3B341" alt="Stars"></a>
+  <a href="https://github.com/The-Rustceeans/WinRust/stargazers"><img src="https://img.shields.io/github/stars/The-Rustceeans/WinRust?style=flat-square&logo=github&color=E3B341" alt="Stars"></a>
 </p>
 
 <p align="center">
   <a href="https://winrust.dev"><b>公式サイト</b></a> ·
-  <a href="https://github.com/Lemxy/WinRust/releases/latest"><b>WinRust.exe をダウンロード</b></a> ·
+  <a href="https://github.com/The-Rustceeans/WinRust/releases/latest"><b>WinRust.exe をダウンロード</b></a> ·
   <a href="#インストール">インストール</a> ·
   <a href="#インストールされるもの">インストール内容</a> ·
   <a href="#ベンチマーク">ベンチマーク</a> ·
@@ -36,7 +36,7 @@
 > [!WARNING]
 > **最初にお読みください。** WinRust は Windows 検索を無効にし、タスクバーを隠し、シェルとしてのエクスプローラーを無効にすることもできます。exe にはコード署名がないため、SmartScreen が警告を表示します。インストーラーは先に復元ポイントの作成を試みます (システムの保護が有効な場合のみ、24 時間に 1 回まで)。まず予備のマシンか VM で試してください。
 >
-> **公式サイト: [winrust.dev](https://winrust.dev)。** ダウンロードは [GitHub Releases](https://github.com/Lemxy/WinRust/releases) からのみ。`winrust.com` は当プロジェクトとは無関係です。
+> **公式サイト: [winrust.dev](https://winrust.dev)。** ダウンロードは [GitHub Releases](https://github.com/The-Rustceeans/WinRust/releases) からのみ。`winrust.com` は当プロジェクトとは無関係です。
 
 > [!NOTE]
 > [winrust.dev](https://winrust.dev) は公開中で、現在仕上げの調整を進めています。
@@ -93,7 +93,7 @@
 
 ## インストール
 
-1. [最新リリース](https://github.com/Lemxy/WinRust/releases/latest)から `WinRust.exe` をダウンロードします (Windows 10/11、x64)。
+1. [最新リリース](https://github.com/The-Rustceeans/WinRust/releases/latest)から `WinRust.exe` をダウンロードします (Windows 10/11、x64)。
 2. 管理者として実行します。
 3. **推奨** を選んで **インストール** を押します: ディスク分析、フォト ビューアー、設定が入り、Windows のものは何も置き換えず削除もしません。それ以外は **自分で選ぶ** で選びます。一覧は **シェル** (タスクバーとエクスプローラーの置き換え)、**Windows プログラムの置き換え** (検索、タスク マネージャー、メモ帳、電卓など)、**Windows を何も変更しないアプリ**、**Windows のクリーンアップ** の 4 つに分かれています。最初は今のシステムの状態どおりにチェックされています。欲しいものにチェックを入れ、インストール済みのもののチェックを外すと削除されます。正しい順序でインストールされ、失敗またはスキップされたものがあっても他は止まらず、最後のページにコンポーネントごとの結果が表示されます。
 
@@ -154,7 +154,7 @@ UAC が**別の管理者**のパスワードを求めた場合でも、ユーザ
 | **photoview** | 高速なフォト ビューアー | 「プログラムから開く」に追加します (既定にはなりません) |
 | **wintools** | 独自のメモ帳、電卓、レジストリ エディター、イベント ビューアー、デバイス マネージャー、ディスクの管理、プレーヤー、通知ポップアップ。フォーマット、サイズ変更、削除はシステム以外のボリュームのみ。通知は自分のものだけ | 選んだ WinRust スタイルに追従。メモ帳、電卓、regedit、イベント ビューアー、デバイス マネージャー、ディスクの管理、Windows Media Player を IFEO で置き換え。削除すると元に戻る |
 | **rust-settings** | Rust 製の設定: ディスプレイ (解像度、リフレッシュ レート)、サウンド (音量)、電源プランとドライブの空き容量、アプリごとの音量とデバイスの選択、夜間モード、ドラッグによるディスプレイの配置、ネットワーク アダプター、すべてのアダプターでの Wi-Fi (パスワードまたは 802.1X)、VPN とプロキシ、モバイル ホットスポット (名前、パスワード)、Bluetooth、アプリ、Windows Update、ディスク クリーンアップ、テーマ、ショートカット一覧、バージョン情報。**右クリック メニュー** のページでは、プログラムがそのメニューに追加した項目をオフにできます (元に戻せます。ファイル マネージャーの再起動後に反映)。 Bluetooth のファイル転送、アダプターごとの送受信量、アプリのサイズとインストール日。**セキュリティ** ページはウイルス対策とファイアウォールの状態を表示し、クイック/フル/フォルダー スキャンと定義の更新ができ、最近の検出と SmartScreen、メモリ整合性、セキュア ブート、TPM の状態も表示します。保護の無効化は Windows 本体の画面で行います。 **ライブ壁紙:** 個人用設定ページに Wallpaper Engine で購読中の動画壁紙が並び、選んだものがデスクトップアイコンの後ろで再生されます（ディスプレイごとの指定、音量、速度、画面に合わせる／全体を表示、ゲームと全画面中の一時停止）。シーンと Web 壁紙は再生できません。自分の動画も追加できます（**「動画を追加…」**）。 | ファイルとショートカット以外は何も変更しません。Win+I とバーのメニューは Windows の設定の代わりにこのウィンドウを開きます (ごく一部のあまり使われないページのみ、引き続きシステムの設定を開きます) |
-| **rust-shortcuts** | ショートカット設定 (スタート メニューの `WinRust Shortcuts`): 登録済みの 6 つの WinRust ツール (`rust-search`、`topbar`、`rust-explorer`、`rtaskmgr-win32`、`photoview`、`wiztree`) のグローバルおよびウィンドウ内ショートカットを確認・変更でき、キー録音、競合チェック、即時反映、既定へのリセットに対応。標準の Windows/ダイアログ/シェル操作キー (`Ctrl+C`/`X`/`V`/`A`、`Esc`、`Shift+Delete`、`Alt+Tab`、`Win+1..9` など)、`wintools`、`rust-settings`、`chrome-rs`、`rust-search` の MOD ホットキーは意図的に `%APPDATA%\WinRust\shortcuts.txt` の対象外です。 | ファイル、ショートカット、`%APPDATA%\WinRust\shortcuts.txt` 以外は何も変更しません。 |
+| **rust-shortcuts** | ショートカット設定 (スタート メニューの `WinRust Shortcuts`): 登録済みの 6 つの WinRust ツール (`rust-search`、`topbar`、`rust-explorer`、`rtaskmgr-win32`、`photoview`、`wiztree`) のグローバルおよびウィンドウ内ショートカットを確認・変更でき、キー録音、競合チェック、即時反映、既定へのリセットに対応。標準の Windows/ダイアログ/シェル操作キー (`Ctrl+C`/`X`/`V`/`A`、`Esc`、`Shift+Delete`、`Alt+Tab`、`Win+1..9` など)、`wintools`、`rust-settings`、`rust-search` の MOD ホットキーは意図的に `%APPDATA%\WinRust\shortcuts.txt` の対象外です。 | ファイル、ショートカット、`%APPDATA%\WinRust\shortcuts.txt` 以外は何も変更しません。 |
 | **debloat** | オフにするもの: テレメトリ、診断、Copilot、Recall、スタートの広告、バックグラウンドの Edge | サービスとレジストリ ポリシー。元の値は保存され、アンインストール時に復元されます。**コマンド ラインのみ:** `install debloat --yes` |
 | **purge** | Tiny11 のように、プリインストールの不要なアプリを削除します: Clipchamp、ニュース、天気、Xbox オーバーレイ、Teams、Cortana、ウィジェット、Skype など、およびテレメトリ タスク | **元に戻せません。** アプリはすべてのユーザーから、およびイメージから削除されます。Store、設定、スタート、ランタイムは残ります。まず `purge.exe` を実行してください。一覧を表示するだけです。**コマンド ラインのみ:** `install purge --yes` (OneDrive と Edge: `purge.exe --apply --onedrive --edge`) |
 
@@ -258,11 +258,11 @@ WinRust のデスクトップの空白部分を右クリックして **アイコ
 ## スター履歴
 
 <p align="center">
-  <a href="https://star-history.com/#Lemxy/WinRust&amp;Date">
+  <a href="https://star-history.com/#The-Rustceeans/WinRust&amp;Date">
     <picture>
-      <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=Lemxy/WinRust&amp;type=Date&amp;theme=dark">
-      <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/svg?repos=Lemxy/WinRust&amp;type=Date">
-      <img alt="Lemxy/WinRust のスター履歴グラフ" src="https://api.star-history.com/svg?repos=Lemxy/WinRust&amp;type=Date" width="100%">
+      <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=The-Rustceeans/WinRust&amp;type=Date&amp;theme=dark">
+      <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/svg?repos=The-Rustceeans/WinRust&amp;type=Date">
+      <img alt="The-Rustceeans/WinRust のスター履歴グラフ" src="https://api.star-history.com/svg?repos=The-Rustceeans/WinRust&amp;type=Date" width="100%">
     </picture>
   </a>
 </p>
@@ -271,8 +271,8 @@ WinRust のデスクトップの空白部分を右クリックして **アイコ
 
 <p align="center">WinRust づくりを支えてくれるすべての方に感謝します。</p>
 <p align="center">
-  <a href="https://github.com/Lemxy/WinRust/graphs/contributors">
-    <img src="https://contrib.rocks/image?repo=Lemxy/WinRust" alt="WinRust のコントリビューター">
+  <a href="https://github.com/The-Rustceeans/WinRust/graphs/contributors">
+    <img src="https://contrib.rocks/image?repo=The-Rustceeans/WinRust" alt="WinRust のコントリビューター">
   </a>
 </p>
 
@@ -332,7 +332,7 @@ payload.txt     インストーラーに埋め込まれる exe と、ビルド�
 payload/        ビルド済みのそれらの exe (git には含まれません)
 scripts/        ビルド、更新、リリース
 ```
-すべて 1 つの cargo ワークスペースです (`Cargo.lock` は 1 つ、すべての exe は `target\release`)。`plugins/rust-search` と `plugins/chrome-rs` は `panic = "unwind"` が必要なため別々にビルドします (`Cargo.toml` を参照)。
+すべて 1 つの cargo ワークスペースです (`Cargo.lock` は 1 つ、すべての exe は `target\release`)。`plugins/rust-search` は `panic = "unwind"` が必要なため別々にビルドします (`Cargo.toml` を参照)。
 
 ### 言語の追加
 
@@ -393,5 +393,5 @@ Windows エクスプローラーのデスクトップを必要とする壁紙エ
 
 <p align="center">
   <img src="assets/logo.svg" alt="" width="42"><br>
-  <sub>Rust 製 · <a href="https://winrust.dev">winrust.dev</a> · <a href="https://discord.gg/5H4r7kBsxP">Discord</a> · <a href="https://github.com/Lemxy/WinRust/issues/new">バグを報告</a> · WinRust が役に立ったらスターを</sub>
+  <sub>Rust 製 · <a href="https://winrust.dev">winrust.dev</a> · <a href="https://discord.gg/5H4r7kBsxP">Discord</a> · <a href="https://github.com/The-Rustceeans/WinRust/issues/new">バグを報告</a> · WinRust が役に立ったらスターを</sub>
 </p>
