@@ -6,9 +6,15 @@ use super::*;
 pub(super) static MAIN: std::sync::atomic::AtomicIsize = std::sync::atomic::AtomicIsize::new(0);
 
 /// The row under client y (device px), None above the rows or past the last one.
-pub(super) fn row_at_scrolled(a: &App, y: i32) -> Option<usize> {
+/// Whether `x` is over the column the rows are drawn in: the side margins and the scrollbar are not rows.
+fn over_rows(cw: i32, dpi: i32, x: i32) -> bool {
+    let (l, r) = col(cw, dpi);
+    x >= l && x < r
+}
+
+pub(super) fn row_at_scrolled(a: &App, cw: i32, x: i32, y: i32) -> Option<usize> {
     let p = |v: i32| (v as f64 * (a.dpi as f64 / 96.0)) as i32;
-    if y < p(ROWS_TOP - 8) {
+    if y < p(ROWS_TOP - 8) || !over_rows(cw, a.dpi, x) {
         return None;
     }
     let rows = &a.pages.get(a.page)?.rows;
@@ -29,8 +35,8 @@ pub(super) fn click(x: i32, y: i32, cw: i32) -> Option<Act> {
             return security::card_at(cw, a.dpi, a.scroll, x, y).map(Act::SecCard);
         }
         let rows = &a.pages.get(a.page)?.rows;
-        match rows.get(row_at_scrolled(a, y)?)? {
-            Row::Cycle(_, _, op) if listed(*op) => Some(Act::Pick(*op, row_at_scrolled(a, y)?)),
+        match rows.get(row_at_scrolled(a, cw, x, y)?)? {
+            Row::Cycle(_, _, op) if listed(*op) => Some(Act::Pick(*op, row_at_scrolled(a, cw, x, y)?)),
             Row::Cycle(_, _, op) => Some(Act::Do(*op)),
             Row::Slider(_, src) => {
                 let (l, r) = track(cw, a.dpi);
@@ -50,7 +56,7 @@ pub(super) fn click(x: i32, y: i32, cw: i32) -> Option<Act> {
             Row::Optional(id, ..) => Some(Act::Cmd(Cmd::PickUpdate(id.clone()))),
             Row::Adapter(ad, _) => Some(Act::Adapter(ad.name.clone())),
             Row::Switch(_, _, op) => Some(Act::Do(*op)),
-            Row::Info(..) | Row::Header(_) => None,
+            Row::Info(..) | Row::Progress(..) | Row::Header(_) | Row::State(..) => None,
         }
     })
 }
@@ -115,6 +121,11 @@ pub(super) unsafe fn display_or_mute(_hwnd: HWND, op: Op) {
         Op::WinRustAutoUpdate => {
             if let Some(on) = winrust_autoupdate_on() {
                 set_winrust_autoupdate(!on);
+            }
+        }
+        Op::WinRustNotifyOnly => {
+            if let Some(on) = winrust_notify_only_on() {
+                set_winrust_notify_only(!on);
             }
         }
         _ => {}
@@ -188,6 +199,7 @@ pub(super) unsafe fn goto(hwnd: HWND, i: usize) {
                 hotspot::refresh(ping);
             }
             BT_PAGE => bt::refresh(ping),
+            WINRUST_UPDATE_PAGE => maybe_auto_check_winrust(),
             2 => {
                 if ext::TEMP_BYTES.load(std::sync::atomic::Ordering::Relaxed) == u64::MAX {
                     ext::measure_temp(ping);
@@ -382,11 +394,7 @@ pub(super) unsafe fn run_cmd(hwnd: HWND, label: &str, cmd: Cmd) {
                             security::add_exclusion(folder);
                         }
                     }
-                    Cmd::DefaultApps => {
-                        use windows_sys::Win32::UI::Shell::ShellExecuteW;
-                        let (op, page) = (wide("open"), wide("ms-settings:defaultapps"));
-                        ShellExecuteW(null_mut(), op.as_ptr(), page.as_ptr(), null(), null(), SW_SHOWNORMAL);
-                    }
+                    Cmd::DefaultApps(app, _) => default_apps::open(hwnd, &app),
                     Cmd::OpenShortcuts(tool) => {
                         if !winrust_common::shortcuts::open_tool(tool) {
                             if winrust_common::shortcuts::open_file_in_notepad() {
@@ -414,7 +422,10 @@ pub(super) unsafe fn run_cmd(hwnd: HWND, label: &str, cmd: Cmd) {
                             say(t!("Мастер передачи файлов Bluetooth (fsquirt.exe) не найден", "The Bluetooth file transfer wizard (fsquirt.exe) was not found", ja: "Bluetooth ファイル転送ウィザード (fsquirt.exe) が見つかりません", pt: "O assistente de transferência de arquivos Bluetooth (fsquirt.exe) não foi encontrado", zh: "找不到蓝牙文件传输向导（fsquirt.exe）", es: "No se encontró el asistente de transferencia de archivos Bluetooth (fsquirt.exe)", de: "Der Bluetooth-Dateiübertragungs-Assistent (fsquirt.exe) wurde nicht gefunden", fr: "L’assistant de transfert de fichiers Bluetooth (fsquirt.exe) est introuvable", tr: "Bluetooth dosya aktarım sihirbazı (fsquirt.exe) bulunamadı", tw: "找不到藍牙檔案傳輸精靈（fsquirt.exe）").into());
                         }
                     }
-                    Cmd::WinRustUpdate => run_winrust("autoupdate now"),
+                    Cmd::WinRustUpdate => check_winrust_unelevated(),
+                    Cmd::WinRustApply(ver) => run_winrust_apply(ver.clone()),
+                    Cmd::WinRustRestart(id) => run_winrust_restart(Some(id)),
+                    Cmd::WinRustRestartAll => run_winrust_restart(None),
                     Cmd::Check => {
                         wu::check(ping);
                         ping();
@@ -492,5 +503,22 @@ unsafe fn pick_ui_font(hwnd: HWND, current: &str) -> Option<String> {
         let end = lf.lfFaceName.iter().position(|&c| c == 0).unwrap_or(lf.lfFaceName.len());
         let name = String::from_utf16_lossy(&lf.lfFaceName[..end]).trim().to_string();
         (!name.is_empty()).then_some(name)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_side_margins_are_not_rows() {
+        let (cw, dpi) = (940, 96);
+        let (l, r) = col(cw, dpi);
+        assert!(over_rows(cw, dpi, l) && over_rows(cw, dpi, r - 1), "the row column");
+        assert!(!over_rows(cw, dpi, l - 1) && !over_rows(cw, dpi, r), "just outside it");
+        assert!(!over_rows(cw, dpi, 0) && !over_rows(cw, dpi, cw - 1), "the margins and the scrollbar");
+        // a scaled display keeps the same rule
+        let (l, r) = col(1400, 144);
+        assert!(over_rows(1400, 144, l) && over_rows(1400, 144, r - 1) && !over_rows(1400, 144, r));
     }
 }

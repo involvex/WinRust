@@ -117,6 +117,11 @@ unsafe fn autoscroll(h: HWND, on: bool, x: i32, y: i32) {
 /// with it (the reset asks twice).
 unsafe fn reset_section(h: HWND, s: usize) {
     use i18n::style::{self as st, Side, Style};
+    if bar_settings_locked() && s != 7 {
+        RESET_ARMED.set(false);
+        InvalidateRect(h, null(), 0);
+        return; // the policy forbids changing bar settings: their reset too, as in `activate`
+    }
     macro_rules! off {
         ($($o:expr),*) => {{ $(crate::set_opt($o, 0));* }};
     }
@@ -137,7 +142,7 @@ unsafe fn reset_section(h: HWND, s: usize) {
             st::set_icon_size(60);
             st::set_autohide_mode(st::AutoHide::Off);
             st::set_floating(false);
-            off!(Opt::HideDelay, Opt::FitContent, Opt::AppIconPx, Opt::NoIconContrast, Opt::IndicatorStyle, Opt::FontPct, Opt::FloatDock, Opt::Spacing, Opt::TrayIconPx);
+            off!(Opt::HideDelay, Opt::FitContent, Opt::AppIconPx, Opt::NoIconContrast, Opt::IndicatorStyle, Opt::Attention, Opt::FontPct, Opt::FloatDock, Opt::Spacing, Opt::TrayIconPx);
             reload_icons();
             refresh_buttons();
             second::invalidate();
@@ -156,9 +161,10 @@ unsafe fn reset_section(h: HWND, s: usize) {
         4 => {
             crate::set_stick(false);
             st::set_alttab_per_monitor(false);
-            off!(Opt::OwnMonitor, Opt::MenuClick, Opt::GroupClick, Opt::MidNew, Opt::NoDragSnap, Opt::NoKill, Opt::BigAltTab, Opt::NoAltHover, Opt::NoToasts);
+            off!(Opt::OwnMonitor, Opt::MenuClick, Opt::GroupClick, Opt::MidNew, Opt::NoDragSnap, Opt::NoKill, Opt::BigAltTab, Opt::NoAltHover, Opt::NoToasts, Opt::SecondNoStart, Opt::SecondNoPins, Opt::SecondNoTray, Opt::SecondNoClock);
             crate::barmon::set_chosen("");
             second::set_enabled(true);
+            second::invalidate();
             crate::refresh_windows();
             relook(false);
         }
@@ -190,6 +196,7 @@ unsafe fn reset_section(h: HWND, s: usize) {
             crate::set_power_shown(true);
             crate::set_stick(false);
             second::set_enabled(true);
+            second::invalidate();
             reset_shown();
             crate::refresh_windows();
             relook(true);
@@ -676,6 +683,16 @@ fn shot_text() -> String {
     std::fs::read_to_string(shot::cfg_file()).unwrap_or_else(|_| SHOT_TEMPLATE.replace('\n', "\r\n"))
 }
 
+/// Opens the tray hide list (one exe name or icon GUID per line) in Notepad, writing a template on first use.
+unsafe fn edit_hide_file() {
+    let file = appdata_file("topbar-hide-tray-icons.txt");
+    if !file.is_file() {
+        let _ = std::fs::write(&file, "# Tray icons to hide, one per line: an exe name (steam.exe) or a GUID as 32 hex digits.\n# Restart the bar to apply.\n");
+    }
+    let notepad = std::path::PathBuf::from(std::env::var_os("SystemRoot").unwrap_or_default()).join(r"System32\notepad.exe");
+    i18n::launch::executable_args(&notepad, &[&file.to_string_lossy()]);
+}
+
 /// Opens topbar-shot.txt in Notepad, in the user's own session (the bar runs elevated).
 unsafe fn edit_shot_file() {
     let file = shot::cfg_file();
@@ -744,6 +761,8 @@ unsafe fn shot_rows() -> Vec<Row> {
         let q: Vec<_> = [60u32, 75, 85, 90, 95, 100].into_iter().map(|q| (q, q.to_string())).collect();
         v.push(choice(t!("Качество JPG", "JPG quality", ja: "JPG の品質", pt: "Qualidade do JPG", zh: "JPG 质量", tw: "JPG 品質"), &q, match crate::opt(Opt::ShotQuality) { 0 => 90, q => q }, |q| crate::set_opt(Opt::ShotQuality, q)));
     }
+    v.push(head(t!("Запись экрана", "Screen recording", ja: "画面録画", pt: "Gravação de tela", zh: "屏幕录制", cs: "Nahrávání obrazovky", es: "Grabación de pantalla", de: "Bildschirmaufnahme", fr: "Enregistrement d’écran", tr: "Ekran kaydı", tw: "螢幕錄影", ko: "화면 녹화")));
+    v.push(toggle(t!("Записывать звук компьютера", "Record the computer's sound", ja: "PC の音声も録音", pt: "Gravar o som do computador", zh: "录制电脑声音", cs: "Nahrávat zvuk počítače", es: "Grabar el sonido del equipo", de: "Ton des Computers aufnehmen", fr: "Enregistrer le son de l’ordinateur", tr: "Bilgisayarın sesini kaydet", tw: "錄製電腦聲音", ko: "컴퓨터 소리 녹음"), on(Opt::RecNoSound), || flip(Opt::RecNoSound)).hint(i18n::shortcuts::get(i18n::shortcuts::Action::BarRecord).display()));
     v.push(head(t!("Загрузка на сервер", "Upload", ja: "アップロード", pt: "Envio", zh: "上传", tw: "上傳")));
     let url = if c.url.is_empty() { t!("Адрес не задан (в текстовом файле)", "No address yet (in the text file)", ja: "URL 未設定 (テキストファイル)", pt: "Sem endereço (no arquivo de texto)", zh: "未设置网址（见文本文件）", tw: "尚未設定網址（見文字檔）").to_string() } else { c.url.split("://").nth(1).and_then(|r| r.split('/').next()).unwrap_or("").to_string() };
     v.push(toggle(t!("Загружать каждый снимок", "Upload every screenshot", ja: "撮影のたびにアップロード", pt: "Enviar cada captura", zh: "每次截图后上传", tw: "每次截圖後上傳"), !on(Opt::ShotUpload), || flip(Opt::ShotUpload)).hint(url));
@@ -1016,6 +1035,11 @@ unsafe fn rows(s: usize) -> Vec<Row> {
                     second::invalidate();
                     relook(true); // a fitted bar changes length with it
                 }),
+                choice(t!("Уведомления приложений", "App attention", ja: "アプリの通知表示", pt: "Alertas de aplicativos", zh: "消息提醒", tw: "訊息提醒"), &[
+                    (0, t!("Постоянная подсветка", "Steady", ja: "点灯", pt: "Destaque fixo", zh: "持续亮起", tw: "固定亮起").to_string()),
+                    (1, t!("Мигание", "Blink", ja: "点滅", pt: "Piscar", zh: "闪烁提醒", tw: "閃爍提醒").to_string()),
+                    (2, t!("Выкл.", "Off", ja: "オフ", pt: "Desativado", zh: "完全关闭", tw: "完全關閉").to_string()),
+                ], crate::opt(Opt::Attention), |v| crate::set_opt(Opt::Attention, v)),
                 choice(t!("Метка запущенной программы", "Running app mark", ja: "実行中のアプリの印", pt: "Marca de app em execução", zh: "运行中应用的标记", tw: "執行中應用程式的標記"), &[
                     (0, t!("Полоска", "Pill", ja: "ピル", pt: "Pílula", zh: "短条", tw: "短條").to_string()),
                     (1, t!("Точка", "Dot", ja: "ドット", pt: "Ponto", zh: "圆点", tw: "圓點").to_string()),
@@ -1118,10 +1142,15 @@ unsafe fn rows(s: usize) -> Vec<Row> {
                 // this window stays one right click on the bar away
                 toggle(t!("Шестерёнка", "Settings gear", ja: "設定の歯車", pt: "Engrenagem", zh: "设置齿轮", es: "Engranaje de configuración", de: "Zahnrad für Einstellungen", fr: "Engrenage des paramètres", tr: "Ayar dişlisi", tw: "設定齒輪圖示", ko: "설정 톱니바퀴"), crate::opt(Opt::NoGear) == 0, tb(|| flip(Opt::NoGear))).hint(t!("эти настройки есть и по ПКМ на панели", "also on right-click on the bar", ja: "バーの右クリックでも開けます", pt: "também no botão direito da barra", zh: "右键任务栏也可打开", es: "también con clic derecho en la barra", de: "auch per Rechtsklick auf die Leiste", fr: "également par clic droit sur la barre", tr: "çubuğun sağ tık menüsünde de var", tw: "在工作列上按右鍵也可開啟", ko: "작업 표시줄을 우클릭해도 열 수 있습니다")),
                 toggle(t!("Корзина на панели", "Recycle Bin button", ja: "ごみ箱ボタン", pt: "Botão da Lixeira", zh: "回收站按钮", es: "Botón de la Papelera", de: "Papierkorb-Schaltfläche", fr: "Bouton Corbeille", tr: "Geri Dönüşüm Kutusu düğmesi", tw: "資源回收筒按鈕", ko: "휴지통 버튼"), crate::opt(Opt::RecycleBin) != 0, tb(|| flip(Opt::RecycleBin))),
+                // the hide list is a text file: one exe name or icon GUID per line (#1214)
+                Row::new(t!("Скрытые значки трея (текстовый файл)", "Hidden tray icons (text file)", ja: "非表示にするトレイ アイコン (テキスト ファイル)", pt: "Ícones da bandeja ocultos (arquivo de texto)", zh: "隐藏的托盘图标（文本文件）", es: "Iconos de bandeja ocultos (archivo de texto)", de: "Ausgeblendete Taskleistensymbole (Textdatei)", fr: "Icônes de la barre masquées (fichier texte)", tr: "Gizlenen tray simgeleri (metin dosyası)", tw: "隱藏的通知列圖示 (文字檔)", ko: "숨길 트레이 아이콘 (텍스트 파일)"), Kind::Action, |_| edit_hide_file()).hint(t!("по одному имени программы или GUID на строку", "one exe name or GUID per line", ja: "行ごとに 1 つの exe 名または GUID", pt: "um nome exe ou GUID por linha", zh: "每行一个程序名或 GUID", es: "un nombre exe o GUID por línea", de: "ein exe-Name oder eine GUID pro Zeile", fr: "un nom exe ou un GUID par ligne", tr: "satır başına bir exe adı veya GUID", tw: "每行一個程式名稱或 GUID", ko: "줄마다 exe 이름 또는 GUID 하나")),
                 head(t!("Параметры", "Settings", ja: "設定", pt: "Configurações", zh: "设置", es: "Configuración", de: "Einstellungen", fr: "Paramètres", tw: "設定")),
                 choice(t!("Win+I открывает", "Win+I opens", ja: "Win+I で開くもの", pt: "Win+I abre", zh: "Win+I 打开", es: "Win+I abre", de: "Win+I öffnet", fr: "Win+I ouvre", tw: "按下 Win+I 時開啟"),
                     &[(false, t!("Параметры WinRust", "WinRust Settings", tw: "WinRust 設定").to_string()), (true, t!("Параметры Windows", "Windows Settings", ja: "Windows の設定", pt: "Configurações do Windows", zh: "Windows 设置", es: "Configuración de Windows", de: "Windows-Einstellungen", fr: "Paramètres Windows", tw: "Windows 設定").to_string())],
                     winrust_common::settings::native(), winrust_common::settings::set_native),
+                choice(t!("Сочетание Win+D (рабочий стол)", "Show desktop shortcut (Win+D)", ja: "デスクトップの表示ショートカット (Win+D)", pt: "Atalho Mostrar área de trabalho (Win+D)", zh: "显示桌面快捷键 (Win+D)", cs: "Zkratka Zobrazit plochu (Win+D)", es: "Atajo Mostrar escritorio (Win+D)", de: "Tastenkürzel Desktop anzeigen (Win+D)", fr: "Raccourci Afficher le bureau (Win+D)", tr: "Masaüstünü göster kısayolu (Win+D)", tw: "顯示桌面快速鍵 (Win+D)", ko: "바탕 화면 보기 단축키 (Win+D)"),
+                    &[(false, t!("Все мониторы", "All monitors", ja: "すべてのモニター", pt: "Todos os monitores", zh: "所有显示器", cs: "Všechny monitory", es: "Todos los monitores", de: "Alle Monitore", fr: "Tous les écrans", tr: "Tüm monitörler", tw: "所有顯示器", ko: "모든 모니터").to_string()), (true, t!("Только основной монитор", "Primary monitor only", ja: "メイン モニターのみ", pt: "Apenas o monitor principal", zh: "仅主显示器", cs: "Jen hlavní monitor", es: "Solo el monitor principal", de: "Nur Hauptmonitor", fr: "Écran principal uniquement", tr: "Yalnızca ana monitör", tw: "僅主要顯示器", ko: "주 모니터만").to_string())],
+                    winrust_common::desktop::primary_only(), winrust_common::desktop::set_primary_only),
                 head(t!("Виджеты", "Widgets", ja: "ウィジェット", pt: "Widgets", zh: "小组件", tr: "Araçlar", tw: "小工具", ko: "위젯")),
                 choice(t!("Загрузка процессора", "Processor load", ja: "CPU 使用率", pt: "Uso do processador", zh: "处理器占用", es: "Carga del procesador", de: "Prozessorauslastung", fr: "Charge du processeur", tr: "İşlemci yükü", tw: "處理器使用率", ko: "CPU 사용량"), &cpu, crate::opt(Opt::CpuWidget), |v| {
                     crate::set_opt(Opt::CpuWidget, v);
@@ -1172,7 +1201,7 @@ unsafe fn rows(s: usize) -> Vec<Row> {
                 crate::island::update();
                 relook(true);
             });
-            vec![
+            let mut v = vec![
             head(t!("Окна", "Windows", ja: "ウィンドウ", pt: "Janelas", zh: "窗口", es: "Ventanas", de: "Fenster", fr: "Fenêtres", tr: "Pencereler", tw: "視窗", ko: "창")),
             toggle(t!("Разворачивать и делить экран перетаскиванием к краю", "Drag a window to a screen edge to snap it", ja: "画面の端へドラッグしてスナップ", pt: "Arrastar até a borda da tela para encaixar", zh: "拖到屏幕边缘时贴靠窗口", es: "Arrastrar al borde de la pantalla para acoplar", de: "Fenster durch Ziehen an den Rand andocken", fr: "Ancrer en glissant au bord de l’écran", tr: "Ekran kenarına sürükleyince yasla", tw: "拖曳到螢幕邊緣時貼齊視窗", ko: "화면 가장자리로 끌어 창 맞춤"), crate::opt(Opt::NoDragSnap) == 0, || flip(Opt::NoDragSnap)),
             toggle(t!("Прилипают к краям экрана и друг к другу", "Snap to screen edges and to each other", ja: "画面の端やほかのウィンドウに吸着", pt: "Grudam nas bordas da tela e umas nas outras", zh: "吸附到屏幕边缘和其他窗口", es: "Ajustar a los bordes de la pantalla y entre sí", de: "An Bildschirmränder und aneinander andocken", fr: "Ancrer aux bords de l’écran et entre elles", tr: "Ekran kenarlarına ve birbirine yasla", tw: "貼齊螢幕邊緣與其他視窗", ko: "창을 화면 가장자리 및 서로 맞춰 붙이기"), crate::stick(), || crate::set_stick(!crate::stick())),
@@ -1192,6 +1221,29 @@ unsafe fn rows(s: usize) -> Vec<Row> {
                 relook(true);
             }),
             toggle(t!("Панель каждого монитора: только его окна", "Each bar shows only its monitor's windows", ja: "各モニターのバーはそのモニターのウィンドウだけ", pt: "Cada barra mostra só as janelas do seu monitor", zh: "每个任务栏只显示本显示器的窗口", es: "Cada barra muestra solo las ventanas de su monitor", de: "Jede Leiste zeigt nur die Fenster ihres Monitors", fr: "Chaque barre affiche uniquement les fenêtres de son écran", tr: "Her çubuk yalnızca kendi ekranının pencerelerini gösterir", tw: "每個工作列僅顯示該顯示器的視窗", ko: "각 모니터의 작업 표시줄에 해당 모니터의 창만 표시"), crate::opt(Opt::OwnMonitor) != 0, || flip(Opt::OwnMonitor)),
+            ];
+            // what the other monitors' bars leave out: only while there are such bars
+            if second::enabled() {
+                v.extend([
+                    toggle(t!("Кнопка «Пуск» на других мониторах", "Start button on other monitors", ja: "他のモニターのスタート ボタン", pt: "Botão Iniciar nos outros monitores", zh: "其他显示器上的“开始”按钮", cs: "Tlačítko Start na ostatních monitorech", es: "Botón Inicio en los demás monitores", de: "Start-Schaltfläche auf den anderen Monitoren", fr: "Bouton Démarrer sur les autres écrans", tr: "Diğer ekranlarda Başlat düğmesi", tw: "其他顯示器上的「開始」按鈕", ko: "다른 모니터의 시작 단추"), crate::opt(Opt::SecondNoStart) == 0, || {
+                        flip(Opt::SecondNoStart);
+                        second::invalidate();
+                    }),
+                    toggle(t!("Незапущенные закреплённые приложения на других мониторах", "Unopened pinned apps on other monitors", ja: "他のモニターの開いていないピン留めアプリ", pt: "Apps fixados não abertos nos outros monitores", zh: "其他显示器上未打开的固定应用", cs: "Neotevřené připnuté aplikace na ostatních monitorech", es: "Aplicaciones ancladas sin abrir en los demás monitores", de: "Nicht geöffnete angeheftete Apps auf den anderen Monitoren", fr: "Applications épinglées non ouvertes sur les autres écrans", tr: "Diğer ekranlarda açık olmayan sabitlenmiş uygulamalar", tw: "其他顯示器上未開啟的釘選應用程式", ko: "다른 모니터의 실행되지 않은 고정 앱"), crate::opt(Opt::SecondNoPins) == 0, || {
+                        flip(Opt::SecondNoPins);
+                        second::invalidate();
+                    }),
+                    toggle(t!("Значки в трее и скрытые значки на других мониторах", "Tray icons and overflow on other monitors", ja: "他のモニターのトレイ アイコンとオーバーフロー", pt: "Ícones da bandeja e excedentes nos outros monitores", zh: "其他显示器上的托盘图标和溢出区", cs: "Ikony v oznamovací oblasti a přetečení na ostatních monitorech", es: "Iconos de la bandeja y desbordamiento en los demás monitores", de: "Infobereich-Symbole und Überlauf auf den anderen Monitoren", fr: "Icônes de la zone de notification et dépassement sur les autres écrans", tr: "Diğer ekranlarda tepsi simgeleri ve taşma alanı", tw: "其他顯示器上的系統匣圖示與溢位區", ko: "다른 모니터의 트레이 아이콘 및 오버플로"), crate::opt(Opt::SecondNoTray) == 0, || {
+                        flip(Opt::SecondNoTray);
+                        second::invalidate();
+                    }),
+                    toggle(t!("Часы на других мониторах", "Clock on other monitors", ja: "他のモニターの時計", pt: "Relógio nos outros monitores", zh: "其他显示器上的时钟", cs: "Hodiny na ostatních monitorech", es: "Reloj en los demás monitores", de: "Uhr auf den anderen Monitoren", fr: "Horloge sur les autres écrans", tr: "Diğer ekranlarda saat", tw: "其他顯示器上的時鐘", ko: "다른 모니터의 시계"), crate::opt(Opt::SecondNoClock) == 0, || {
+                        flip(Opt::SecondNoClock);
+                        second::invalidate();
+                    }),
+                ]);
+            }
+            v.extend([
             toggle(t!("Alt+Tab показывает окна только своего монитора", "Alt+Tab shows only the windows of its monitor", ja: "Alt+Tab はそのモニターのウィンドウだけを表示", pt: "Alt+Tab mostra só as janelas do próprio monitor", zh: "Alt+Tab 只显示本显示器上的窗口", es: "Alt+Tab muestra solo las ventanas de su monitor", de: "Alt+Tab zeigt nur die Fenster des eigenen Monitors", fr: "Alt+Tab affiche uniquement les fenêtres de l’écran concerné", tr: "Alt+Tab yalnızca bulunduğu ekranın pencerelerini gösterir", tw: "Alt+Tab 僅顯示目前顯示器的視窗", ko: "Alt+Tab에 현재 모니터의 창만 표시"), st::alttab_per_monitor(), || st::set_alttab_per_monitor(!st::alttab_per_monitor())),
             toggle(t!("Клик по кнопке с несколькими окнами показывает превью", "Clicking a button with several windows shows previews", ja: "複数ウィンドウのボタンをクリックするとプレビュー", pt: "Clicar num botão com várias janelas mostra miniaturas", zh: "点击多窗口按钮时显示预览", es: "Hacer clic en un botón con varias ventanas muestra vistas previas", de: "Ein Klick auf eine Schaltfläche mit mehreren Fenstern zeigt Vorschauen", fr: "Cliquer sur un bouton associé à plusieurs fenêtres affiche leurs aperçus", tr: "Birden çok penceresi olan düğmeye tıklayınca önizlemeleri göster", tw: "按一下包含多個視窗的按鈕時顯示預覽", ko: "여러 창이 있는 단추를 클릭하면 미리 보기 표시"), crate::opt(Opt::MenuClick) == 0, || flip(Opt::MenuClick)).hint(if crate::opt(Opt::GroupClick) != 0 { t!("только в обычном режиме", "Default mode only", ja: "既定モードのみ", pt: "apenas no modo Padrão", zh: "仅默认模式生效", es: "solo en modo Por defecto", de: "nur im Standardmodus", fr: "mode Par défaut uniquement", tr: "yalnızca Varsayılan modda", tw: "僅預設模式生效", ko: "기본값 모드에서만") } else { "" }),
             choice(t!("Клик по группе окон", "Grouped icon click", ja: "グループアイコンのクリック", pt: "Clique em ícone agrupado", zh: "点击分组图标", es: "Clic en icono agrupado", de: "Klick auf Gruppensymbol", fr: "Clic sur icône groupée", tr: "Gruplanmış simge tıklaması", tw: "點擊群組圖示", ko: "그룹 아이콘 클릭"), &group_clicks, crate::opt(Opt::GroupClick), |v| crate::set_opt(Opt::GroupClick, v)),
@@ -1206,7 +1258,8 @@ unsafe fn rows(s: usize) -> Vec<Row> {
             toggle(t!("Alt+Tab: выбор окна мышью при наведении", "Alt+Tab: hovering picks a window", ja: "Alt+Tab: ポインターを重ねて選択", pt: "Alt+Tab: passar o mouse seleciona", zh: "Alt+Tab：鼠标悬停即选中", es: "Alt+Tab: pasar el ratón elige una ventana", de: "Alt+Tab: Zeigen wählt ein Fenster aus", fr: "Alt+Tab : survolez pour sélectionner une fenêtre", tr: "Alt+Tab: üzerine gelince pencereyi seç", tw: "Alt+Tab：滑鼠懸停即選取視窗", ko: "Alt+Tab에서 마우스를 올려 창 선택"), crate::opt(Opt::NoAltHover) == 0, || flip(Opt::NoAltHover)),
             head(t!("Уведомления", "Notifications", ja: "通知", pt: "Notificações", zh: "通知", es: "Notificaciones", de: "Benachrichtigungen", tr: "Bildirimler", tw: "通知", ko: "알림")),
             toggle(t!("Всплывают у часов (без Проводника)", "Pop up by the clock (without Explorer)", ja: "時計のそばに表示 (エクスプローラーなし)", pt: "Aparecem perto do relógio (sem o Explorer)", zh: "在时钟旁弹出（无资源管理器时）", es: "Aparecen junto al reloj (sin el Explorador)", de: "Erscheinen an der Uhr (ohne Explorer)", fr: "Afficher près de l’horloge (sans l’Explorateur)", tr: "Saatin yanında bildirim aç (Explorer olmadan)", tw: "在時鐘旁彈出（無檔案總管時）", ko: "Explorer 없이 시계 옆에 알림 표시"), crate::opt(Opt::NoToasts) == 0, || flip(Opt::NoToasts)),
-            ]
+            ]);
+            v
         }
         5 => {
             let shapes = [(0u32, t!("Остров (парит)", "Island (floating)", ja: "アイランド (浮遊)", pt: "Ilha (flutuante)", zh: "岛（悬浮）", tw: "動態島（懸浮）").to_string()), (1, t!("Вырез (у края)", "Notch (on the edge)", ja: "ノッチ (端に接する)", pt: "Entalhe (na borda)", zh: "刘海（贴边）", tw: "瀏海（貼齊邊緣）").to_string())];
@@ -1306,6 +1359,7 @@ unsafe fn rows(s: usize) -> Vec<Row> {
                     _ = std::fs::remove_file(crate::arrange::lock_file());
                     crate::arrange::LOCK.store(0xFF, Relaxed);
                     second::set_enabled(true);
+                    second::invalidate();
                     reset_shown();
                     crate::refresh_windows();
                     relook(true);
@@ -1495,7 +1549,7 @@ pub(crate) unsafe fn bar_settings() {
     // in the middle of the monitor the bar is on
     let mut mi: MONITORINFO = zeroed();
     mi.cbSize = size_of::<MONITORINFO>() as u32;
-    GetMonitorInfoW(MonitorFromWindow(BAR.load(Relaxed) as HWND, MONITOR_DEFAULTTOPRIMARY), &mut mi);
+    GetMonitorInfoW(crate::barmon::hmon(), &mut mi); // not the hidden bar's own place: that can be on another monitor
     let a = mi.rcWork;
     let (ww, wh) = (sc(840).min(a.right - a.left), sc(600).min(a.bottom - a.top));
     SEC.set(0); FOCUS.set(None); IN_SIDE.set(true); SCROLL.set(0); ARMED.set(false); HOVER.set(None);
@@ -1736,7 +1790,10 @@ unsafe fn paint(h: HWND) {
     } else {
         (t!("Найдено в настройках", "Search results", ja: "検索結果", pt: "Resultados da busca", zh: "搜索结果", es: "Resultados de la búsqueda", de: "Suchergebnisse", fr: "Résultats de la recherche", tr: "Arama sonuçları", tw: "搜尋結果", ko: "검색 결과"), t!("Клик по строке открывает настройку в её разделе", "A click opens the setting in its section", ja: "クリックでその設定のセクションを開きます", pt: "Um clique abre a configuração em sua seção", zh: "点击后在对应分区中打开该设置", es: "Un clic abre la configuración en su sección", de: "Ein Klick öffnet die Einstellung in ihrem Bereich", fr: "Un clic ouvre le réglage dans sa section", tr: "Tıklama, ayarı kendi bölümünde açar", tw: "點擊後在其分類中開啟該設定", ko: "클릭하면 해당 설정의 섹션에서 엽니다"))
     };
-    let reset_w = if q.is_empty() { sc(104) } else { 0 };
+    // the reset pill hugs its icon and word, with the same air on both sides and the same gap to the title
+    let reset_label = t!("Сброс", "Reset", ja: "リセット", pt: "Restaurar", zh: "重置", es: "Restablecer", de: "Zurücksetzen", fr: "Réinitialiser", tr: "Sıfırla", tw: "重設", ko: "초기화");
+    let reset_pill = if q.is_empty() { sc(32) + text_size(dc, f_small, reset_label).0 + sc(12) } else { 0 };
+    let reset_w = if q.is_empty() { reset_pill + sc(8) } else { 0 };
     SelectObject(dc, f_title);
     text(dc, name, RECT { left: cl, top: sc(14), right: crt - reset_w, bottom: sc(48) }, p.text, DT_LEFT);
     SelectObject(dc, f_small);
@@ -1745,13 +1802,13 @@ unsafe fn paint(h: HWND) {
     // every setting of the section back to how a fresh install shows them. The search's list has no section.
     if q.is_empty() {
         let armed = RESET_ARMED.get();
-        let reset_rc = RECT { left: crt - sc(96), top: sc(15), right: crt, bottom: sc(45) };
+        let reset_rc = RECT { left: crt - reset_pill, top: sc(15), right: crt, bottom: sc(45) };
         let pill_c = if armed { mix(card, i18n::style::BAD, 0.18) } else if hov == Some(Hit::Reset) { mix(card, p.text, 0.09) } else { mix(side, p.text, 0.03) };
         fill(dc, reset_rc, pill_c, rr(15));
         SelectObject(dc, f_glyph);
         text(dc, "\u{E777}", RECT { left: reset_rc.left + sc(6), right: reset_rc.left + sc(30), ..reset_rc }, if armed { i18n::style::BAD } else { p.dim }, DT_CENTER);
         SelectObject(dc, f_small);
-        text(dc, t!("Сброс", "Reset", ja: "リセット", pt: "Restaurar", zh: "重置", es: "Restablecer", de: "Zurücksetzen", fr: "Réinitialiser", tr: "Sıfırla", tw: "重設", ko: "초기화"), RECT { left: reset_rc.left + sc(30), right: reset_rc.right - sc(10), ..reset_rc }, if armed { i18n::style::BAD } else { mix(p.dim, p.text, 0.4) }, DT_LEFT);
+        text(dc, reset_label, RECT { left: reset_rc.left + sc(32), right: reset_rc.right - sc(12), ..reset_rc }, if armed { i18n::style::BAD } else { mix(p.dim, p.text, 0.4) }, DT_LEFT);
         hits.push((reset_rc, Hit::Reset));
     }
     let rs = current_rows();
@@ -2048,6 +2105,13 @@ unsafe extern "system" fn proc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRE
         WM_PAINT => paint(h),
         WM_ERASEBKGND => return 1,
         WM_SIZE => {
+            InvalidateRect(h, null(), 0);
+        }
+        WM_DPICHANGED => {
+            if lp != 0 {
+                let r = &*(lp as *const RECT);
+                SetWindowPos(h, null_mut(), r.left, r.top, r.right - r.left, r.bottom - r.top, SWP_NOZORDER | SWP_NOACTIVATE);
+            }
             InvalidateRect(h, null(), 0);
         }
         WM_GETMINMAXINFO => {

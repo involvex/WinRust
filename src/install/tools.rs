@@ -1,5 +1,7 @@
 //! wiztree, photoview, rust-settings, debloat, purge: small stand-alone tools, one exe each in its own Program Files folder.
 use crate::*;
+use super::wintools_links::{self, WT_LINKS};
+use winrust_common::assoc::{PV_APP, PV_EXTS, PV_PROG, WT_REPLACES, WT_TYPES};
 
 // ---------- wiztree, photoview, debloat: small stand-alone tools, one exe each in its own Program Files folder ----------
 
@@ -108,21 +110,6 @@ pub(crate) fn wt_dir() -> PathBuf {
     program_files().join("wintools")
 }
 
-/// (Russian name, English name, tool); the position + 1 is the icon in wintools.exe.
-const WT_LINKS: [(&str, &str, &str); 8] = [
-    ("Блокнот WinRust", "WinRust Notepad", "notepad"),
-    ("Калькулятор WinRust", "WinRust Calculator", "calc"),
-    ("Редактор реестра WinRust", "WinRust Registry Editor", "regedit"),
-    ("Просмотр событий WinRust", "WinRust Event Viewer", "events"),
-    ("Диспетчер устройств WinRust", "WinRust Device Manager", "devices"),
-    ("Управление дисками WinRust", "WinRust Disk Management", "disks"),
-    ("Плеер WinRust", "WinRust Player", "player"),
-    ("Уведомления WinRust", "WinRust Notifications", "notify"),
-];
-
-/// Windows' programs that wintools stands in for. mmc.exe: only eventvwr/devmgmt/diskmgmt.msc, the rest passes through.
-const WT_REPLACES: [&str; 5] = ["notepad.exe", "calc.exe", "regedit.exe", "mmc.exe", "wmplayer.exe"];
-
 fn ifeo(exe: &str) -> String {
     format!(r"HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\{exe}")
 }
@@ -164,37 +151,25 @@ fn wt_restore() -> Result<(), String> {
     Ok(())
 }
 
-fn wt_unlink() {
-    for (ru, en, _) in WT_LINKS {
-        let _ = fs::remove_file(start_lnk(ru));
-        let _ = fs::remove_file(start_lnk(en));
-        if let Some(tw) = i18n::tables::text(i18n::Lang::ZhTw, en) {
-            let _ = fs::remove_file(start_lnk(tw));
-        }
+fn wt_links(remove: bool) {
+    let exe = wt_dir().join("wintools.exe");
+    let quote = |p: &Path| format!("'{}'", p.display().to_string().replace('\'', "''"));
+    for (i, (ru, en, tool)) in WT_LINKS.into_iter().enumerate() {
+        let preferred = start_lnk(i18n::tables::extra(en, t!(ru, en)));
+        let names = wintools_links::names(ru, en).into_iter().map(|n| quote(&start_lnk(n))).collect::<Vec<_>>().join(",");
+        let script = format!("& {{\n{}\n}} {} '{tool}' {i} {} @({names}) ${remove}",
+            include_str!("wintools-link.ps1"), quote(&exe), quote(&preferred));
+        soft(en, run("powershell", &["-NoProfile", "-NonInteractive", "-Command", &script]));
     }
 }
 
 /// Shortcuts, then Windows' own programs are redirected to ours.
 pub(crate) fn wt_install() -> Result<(), String> {
     tool_install("wintools.exe", &wt_dir(), None)?;
-    wt_unlink(); // the language may have changed since the last install
-    let exe = wt_dir().join("wintools.exe");
-    for (i, (ru, en, tool)) in WT_LINKS.into_iter().enumerate() {
-        // WScript.Shell cannot save a Cyrillic file name: save the English one, then rename
-        let made = start_lnk(en);
-        let script = format!("$s=(New-Object -ComObject WScript.Shell).CreateShortcut('{}'); $s.TargetPath='{}'; $s.Arguments='{tool}'; $s.IconLocation='{},{i}'; $s.Save()", made.display(), exe.display(), exe.display());
-        let target = start_lnk(i18n::tables::extra(en, t!(ru, en)));
-        soft(en, run("powershell", &["-NoProfile", "-Command", &script]).and_then(|_| if made == target { Ok(()) } else { fs::rename(&made, &target).map_err(|e| e.to_string()) }));
-    }
+    wt_links(false);
     soft("Open with", wt_open_with());
     wt_redirect()
 }
-
-/// (ProgID, name in "Open with", tool, what it is, extensions).
-const WT_TYPES: [(&str, &str, &str, &str, &[&str]); 2] = [
-    ("WinRustText", "WinRust Notepad", "notepad", "Text file", &["txt", "log", "ini", "cfg", "md", "env"]),
-    ("WinRustMedia", "WinRust Player", "player", "Media file", &["mp3", "wav", "wma", "m4a", "aac", "flac", "ogg", "opus", "mp4", "m4v", "mkv", "avi", "wmv", "mov", "webm", "3gp"]),
-];
 
 /// "Open with" and Default apps entries; Windows lets only the user pick the default.
 fn wt_open_with() -> Result<(), String> {
@@ -208,10 +183,11 @@ fn wt_open_with() -> Result<(), String> {
         run("reg", &a)
     };
     for (prog, app, tool, what, exts) in WT_TYPES {
+        let what = i18n::tables::extra(what, what);
         add(&format!(r"HKLM\SOFTWARE\Classes\{prog}"), None, what)?;
         add(&format!(r"HKLM\SOFTWARE\Classes\{prog}\shell\open\command"), None, &format!("\"{exe}\" {tool} \"%1\""))?;
         let caps = format!(r"SOFTWARE\WinRust\wintools\{tool}\Capabilities");
-        add(&format!(r"HKLM\{caps}"), Some("ApplicationName"), app)?;
+        add(&format!(r"HKLM\{caps}"), Some("ApplicationName"), i18n::tables::extra(app, app))?;
         add(&format!(r"HKLM\{caps}"), Some("ApplicationDescription"), what)?;
         for e in exts {
             add(&format!(r"HKLM\{caps}\FileAssociations"), Some(&format!(".{e}")), prog)?;
@@ -235,7 +211,7 @@ fn wt_open_without() {
 
 pub(crate) fn wt_uninstall() -> Result<(), String> {
     wt_restore()?; // first: with the exe gone, Notepad and the rest would not start at all
-    wt_unlink();
+    wt_links(true);
     wt_open_without();
     tool_remove("wintools.exe", &wt_dir(), None);
     Ok(())
@@ -319,10 +295,6 @@ pub(crate) fn wz_uninstall() -> Result<(), String> {
     wz_drop_old();
     Ok(())
 }
-
-pub(crate) const PV_EXTS: [&str; 11] = ["jpg", "jpeg", "jfif", "png", "bmp", "gif", "tif", "tiff", "webp", "heic", "avif"]; // keep in step with photoview's EXTS
-pub(crate) const PV_PROG: &str = "WinRustPhoto";
-pub(crate) const PV_APP: &str = "WinRust Photo Viewer";
 
 /// "Open with" entry and a Default apps entry; the default itself stays the user's choice (Windows does not allow setting it from code).
 pub(crate) fn pv_install() -> Result<(), String> {

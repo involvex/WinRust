@@ -147,7 +147,7 @@ pub(super) unsafe fn paint_quick(dc: HDC, k: Kind, w: i32, h: i32, f_txt: HFONT,
             let pill = r(16, h - 48, 102, h - 12);
             panel(dc, pill, card, edge(card), sc(36));
             SelectObject(dc, f_glyph);
-            text(dc, if ac { "\u{E83E}" } else { "\u{E83F}" }, r(26, h - 48, 50, h - 12), if ac { GOOD } else if pct <= 15 { BAD } else { pal().text }, DT_CENTER);
+            text(dc, if ac { "\u{E83E}" } else { "\u{E83F}" }, r(26, h - 48, 50, h - 12), battery_color(pct, ac, SAVER.load(Relaxed), pal().text), DT_CENTER);
             SelectObject(dc, f_semi);
             text(dc, &format!("{pct}%"), r(54, h - 48, 98, h - 12), pal().text, DT_LEFT);
         }
@@ -159,7 +159,8 @@ pub(super) unsafe fn paint_quick(dc: HDC, k: Kind, w: i32, h: i32, f_txt: HFONT,
         text(dc, "\u{E713}", gear, if hg { pal().accent } else { pal().text }, DT_CENTER);
 }
 
-pub(super) unsafe fn paint_cal(dc: HDC, w: i32, f_txt: HFONT, f_small: HFONT, f_glyph: HFONT, f_title: HFONT, f_semi: HFONT, f_gs: HFONT, f_label: HFONT) {
+#[allow(clippy::too_many_arguments)]
+pub(super) unsafe fn paint_cal(dc: HDC, w: i32, f_txt: HFONT, f_small: HFONT, f_glyph: HFONT, f_title: HFONT, f_semi: HFONT, f_gs: HFONT, f_label: HFONT, f_tiny: HFONT) {
     let card = card();
     let over = OVER.get();
     let hot = |a: Act| over == Some(a);
@@ -168,6 +169,13 @@ pub(super) unsafe fn paint_cal(dc: HDC, w: i32, f_txt: HFONT, f_small: HFONT, f_
         SelectObject(dc, f_title);
         // the month is laid out for CAL_W and zoomed by rm()/mz(): larger in the island's month alone
         text(dc, &month_title(y, m), rm(16, 10, CAL_W - 100, 42), pal().text, DT_LEFT);
+        if let Some(tw) = lunar_ui() {
+            if let Some(lt) = lunar_today(y, m, tw) {
+                SelectObject(dc, f_small);
+                text(dc, &lt, rm(120, 12, CAL_W - 88, 42), pal().dim, DT_RIGHT);
+                SelectObject(dc, f_title);
+            }
+        }
         SelectObject(dc, f_glyph);
         text(dc, "\u{E70E}", rm(CAL_W - 84, 10, CAL_W - 52, 42), pal().text, DT_CENTER);
         text(dc, "\u{E70D}", rm(CAL_W - 48, 10, CAL_W - 16, 42), pal().text, DT_CENTER);
@@ -178,10 +186,13 @@ pub(super) unsafe fn paint_cal(dc: HDC, w: i32, f_txt: HFONT, f_small: HFONT, f_
         let (first, dim) = cal_grid(y, m);
         let n = crate::rem::now();
         let picked = pick_day();
+        let lunar_ui = lunar_ui();
         SelectObject(dc, f_txt);
         for d in 1..=dim {
             let (col, row) = ((first + d - 1) % 7, (first + d - 1) / 7);
             let cell = rm(18 + 42 * col, 84 + 40 * row, 60 + 42 * col, 120 + 40 * row);
+            let lunar = lunar_ui.and_then(|tw| lunar_day(y, m, d, tw));
+            let has_lunar = lunar.is_some();
             let today = (n.0, n.1, n.2) == (y, m, d);
             let round = sc(mz(18));
             if today {
@@ -191,11 +202,24 @@ pub(super) unsafe fn paint_cal(dc: HDC, w: i32, f_txt: HFONT, f_small: HFONT, f_
             } else {
                 g(Act::CalDay(d), cell, pal().bg, mix(pal().bg, pal().text, 0.07), round);
             }
-            text(dc, &d.to_string(), cell, if today { pal().bg } else { pal().text }, DT_CENTER);
+            if let Some(lab) = lunar {
+                // solar day above, lunar day (or month name on its 1st) in small print below
+                text(dc, &d.to_string(), rm(18 + 42 * col, 84 + 40 * row, 60 + 42 * col, 102 + 40 * row), if today { pal().bg } else { pal().text }, DT_CENTER);
+                SelectObject(dc, f_tiny);
+                text(dc, &lab, rm(18 + 42 * col, 101 + 40 * row, 60 + 42 * col, 120 + 40 * row), if today { pal().bg } else { pal().dim }, DT_CENTER);
+                SelectObject(dc, f_txt);
+            } else {
+                text(dc, &d.to_string(), cell, if today { pal().bg } else { pal().text }, DT_CENTER);
+            }
             if !crate::rem::on_day((y, m, d)).is_empty() {
-                let (cx, by) = ((cell.left + cell.right) / 2, cell.bottom - sc(mz(7))); // a dot: something is set for this day
+                // a dot: something is set for this day; top-right when the lunar line uses the bottom
+                let (cx, cy) = if has_lunar {
+                    (cell.right - sc(mz(9)), cell.top + sc(mz(9)))
+                } else {
+                    ((cell.left + cell.right) / 2, cell.bottom - sc(mz(5)))
+                };
                 let dot = sc(mz(2));
-                fill(dc, RECT { left: cx - dot, top: by, right: cx + dot, bottom: by + 2 * dot }, if today { pal().bg } else { pal().accent }, 2 * dot);
+                fill(dc, RECT { left: cx - dot, top: cy - dot, right: cx + dot, bottom: cy + dot }, if today { pal().bg } else { pal().accent }, 2 * dot);
             }
         }
         if CAL_MINI.get() {
@@ -529,7 +553,7 @@ pub(super) unsafe fn paint_wifi(dc: HDC, k: Kind, w: i32, f_txt: HFONT, f_small:
                     } else if others.last() != Some(&i) {
                         fill(dc, RECT { left: rc.left + sc(48), top: rc.bottom - 1, right: rc.right - sc(14), bottom: rc.bottom }, mix(card, pal().text, 0.08), 0);
                     }
-                    let open = hot(Act::Net(i)) || (n.connected && hot(Act::NetOff));
+                    let open = hot(Act::Net(i)) || (n.connected && hot(Act::NetOff(i)));
                     g(Act::Net(i), RECT { left: rc.left + sc(4), top: rc.top + sc(4), right: rc.right - sc(4), bottom: rc.bottom - sc(4) }, card, mix(card, pal().text, 0.045), sc(10));
                     // signal arcs; while joining they sweep up one after another
                     let lit = if busy { BUSY.set(true); (now / 230 % 4) as i32 } else { arcs_lit(n.q) };
@@ -577,10 +601,10 @@ pub(super) unsafe fn paint_wifi(dc: HDC, k: Kind, w: i32, f_txt: HFONT, f_small:
                     }
                     if n.connected {
                         if open {
-                            if let Some(&(ob, _)) = rs.iter().find(|(_, a)| *a == Act::NetOff) {
-                                g(Act::NetOff, ob, card, mix(card, BAD, 0.14), ob.bottom - ob.top);
+                            if let Some(&(ob, _)) = rs.iter().find(|(_, a)| matches!(a, Act::NetOff(_))) {
+                                g(Act::NetOff(i), ob, card, mix(card, BAD, 0.14), ob.bottom - ob.top);
                                 SelectObject(dc, f_semi);
-                                text(dc, t!("Отключиться", "Disconnect", ja: "切断", pt: "Desconectar", zh: "断开连接", es: "Desconectar", de: "Trennen", fr: "Déconnecter", tr: "Bağlantıyı kes", tw: "中斷連線"), ob, if hot(Act::NetOff) { BAD } else { pal().dim }, DT_CENTER);
+                                text(dc, t!("Отключиться", "Disconnect", ja: "切断", pt: "Desconectar", zh: "断开连接", es: "Desconectar", de: "Trennen", fr: "Déconnecter", tr: "Bağlantıyı kes", tw: "中斷連線"), ob, if hot(Act::NetOff(i)) { BAD } else { pal().dim }, DT_CENTER);
                             }
                         } else {
                             SelectObject(dc, f_glyph);
@@ -719,7 +743,7 @@ pub(super) unsafe fn paint_menu(dc: HDC, k: Kind, w: i32, f_txt: HFONT, f_small:
         });
 }
 
-unsafe fn cached_icon(wpath: &[u16], px: i32) -> HICON {
+pub(super) unsafe fn cached_icon(wpath: &[u16], px: i32) -> HICON {
     ICONS.with_borrow_mut(|m| {
         if let Some(&ic) = m.get(wpath) {
             if ic.is_null() && ICON_RETRY.with_borrow_mut(|r| r.insert(wpath.to_vec())) {
@@ -1051,7 +1075,7 @@ pub(super) unsafe fn paint_start(dc: HDC, _k: Kind, w: i32, h: i32, f_txt: HFONT
 }
 
 #[allow(clippy::too_many_arguments)]
-unsafe fn paint_open_group(dc: HDC, w: i32, h: i32, apps: &[AppEntry], card: u32, f_small: HFONT, f_txt: HFONT, f_title: HFONT, px: i32, active_drag: Option<PinDrag>) {
+pub(super) unsafe fn paint_open_group(dc: HDC, w: i32, h: i32, apps: &[AppEntry], card: u32, f_small: HFONT, f_txt: HFONT, f_title: HFONT, px: i32, active_drag: Option<PinDrag>) {
     let Some((og, gname, members)) = open_group_snapshot() else { return };
     let over = OVER.get();
     let drag_on = active_drag.is_some();

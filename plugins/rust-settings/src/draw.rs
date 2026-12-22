@@ -432,6 +432,33 @@ pub(super) unsafe fn paint(hwnd: HWND) {
                         text(mem, body, label, RECT { right: inner.left + lw, ..inner }, t.fg, DT_LEFT);
                         text(mem, body, value, RECT { left: inner.left + lw + p(16), ..inner }, t.dim, DT_RIGHT);
                     }
+                    Row::State(label, value, tone) => {
+                        let (ink, check) = match tone {
+                            Tone::Good => (winrust_common::style::GOOD, true),
+                            Tone::Todo => (t.accent, false),
+                            Tone::Off => (t.dim, false),
+                        };
+                        let lw = text_width(mem, body, label).min((inner.right - inner.left) / 2);
+                        text(mem, body, label, RECT { right: inner.left + lw, ..inner }, t.fg, DT_LEFT);
+                        text(mem, body, value, RECT { left: inner.left + lw + p(16), right: inner.right - if check { p(22) } else { 0 }, ..inner }, ink, DT_RIGHT);
+                        if check {
+                            text(mem, icon_s, "\u{E73E}", inner, ink, DT_RIGHT);
+                        }
+                    }
+                    Row::Progress(label, pct) => {
+                        let pct_s = format!("{pct}%");
+                        let pw = text_width(mem, body, &pct_s);
+                        let top_r = RECT { top: r.top + p(6), bottom: r.top + p(28), ..inner };
+                        text(mem, body, label, RECT { right: top_r.right - pw - p(12), ..top_r }, t.fg, DT_LEFT);
+                        text(mem, body, &pct_s, top_r, t.accent, DT_RIGHT);
+                        let bar = RECT { left: inner.left, top: r.bottom - p(14), right: inner.right, bottom: r.bottom - p(8) };
+                        shape(mem, bar, mix(t.card, t.fg, 0.14), rd(6));
+                        if *pct > 0 {
+                            let w = (((bar.right - bar.left) as u32 * (*pct).min(100) as u32) / 100) as i32;
+                            let fill = RECT { right: (bar.left + w.max(p(6))).min(bar.right), ..bar };
+                            shape(mem, fill, t.accent, rd(6));
+                        }
+                    }
                     Row::Cycle(label, value, op) => {
                         text(mem, body, label, inner, if matches!(op, Op::Hidden) { t.accent } else { t.fg }, DT_LEFT);
                         let chev = !matches!(op, Op::Nop | Op::Hidden) && (listed(*op) || !matches!(op, Op::Topology));
@@ -512,9 +539,19 @@ pub(super) unsafe fn paint(hwnd: HWND) {
                         let lw = text_width(mem, body, label).min((inner.right - inner.left) * 3 / 5);
                         text(mem, body, label, RECT { right: inner.left + lw, ..inner }, if armed { winrust_common::style::BAD } else { t.fg }, DT_LEFT);
                         let value = if armed { t!("Нажмите ещё раз", "Click again", ja: "もう一度クリック", pt: "Clique de novo", zh: "再次点击", es: "Haz clic de nuevo", de: "Erneut klicken", fr: "Cliquez à nouveau", tr: "Tekrar tıkla", tw: "再按一下").to_string() } else { value.clone() };
-                        let ink = if armed { winrust_common::style::BAD } else if matches!(cmd, Cmd::Vpn(v) if v.on) || value == t!("Подключено", "Connected", ja: "接続済み", pt: "Conectado", zh: "已连接", es: "Conectado", de: "Verbunden", fr: "Connecté", tr: "Bağlı", tw: "已連線") { t.accent } else { t.dim };
+                        let default = match cmd {
+                            Cmd::DefaultApps(_, done) => Some(*done),
+                            _ => None,
+                        };
+                        let ink = if armed { winrust_common::style::BAD } else if default == Some(true) { winrust_common::style::GOOD } else if default == Some(false) || matches!(cmd, Cmd::Vpn(v) if v.on) || value == t!("Подключено", "Connected", ja: "接続済み", pt: "Conectado", zh: "已连接", es: "Conectado", de: "Verbunden", fr: "Connecté", tr: "Bağlı", tw: "已連線") { t.accent } else { t.dim };
                         text(mem, body, &value, RECT { left: inner.left + lw + p(16), right: inner.right - p(22), ..inner }, ink, DT_RIGHT);
-                        text(mem, icon_s, "\u{E76C}", inner, t.dim, DT_RIGHT);
+                        // a finished default shows a check; a row that still needs setup keeps the arrow
+                        let (glyph, icon_ink) = match default {
+                            Some(true) => ("\u{E73E}", ink),
+                            Some(false) => ("\u{E76C}", ink),
+                            None => ("\u{E76C}", t.dim),
+                        };
+                        text(mem, icon_s, glyph, inner, icon_ink, DT_RIGHT);
                         }
                     }
                     Row::Preview(k) => {

@@ -52,6 +52,7 @@ pub(super) unsafe fn explorer_gone(bar: HWND) {
         return;
     }
     WATCHED.set(0);
+    argus::release(bar);
     let host = HOST.replace(null_mut());
     HOST_HWND.store(0, Relaxed);
     if host.is_null() {
@@ -88,6 +89,7 @@ pub(super) unsafe fn host_back(bar: HWND) {
 
 /// Tears down our Shell_TrayWnd host while handing the shell back to Explorer (or on exit).
 pub(super) unsafe fn release_host(bar: HWND) {
+    argus::release(bar); // its original parent must still exist
     KillTimer(bar, HOST_TIMER);
     WATCHED.set(0);
     let host = HOST.replace(null_mut());
@@ -140,7 +142,7 @@ pub(crate) unsafe fn sync_host() {
         }
     }
     let l = layout(if vert() { c.bottom } else { c.right });
-    let n = notify_rect((l.apps.0, l.clock.1), c, vert());
+    let n = notify_rect((argus::tray_start(l.apps.0, l.sys.0), l.clock.1), c, vert());
     SetWindowPos(NOTIFY.get(), null_mut(), n.left, n.top, n.right - n.left, n.bottom - n.top, SWP_NOZORDER | SWP_NOACTIVATE);
 }
 
@@ -172,24 +174,59 @@ pub(crate) unsafe fn tray() -> Vec<HWND> {
 
 /// Some apps allocate a fresh icon ID on every TaskbarCreated. Retry only missing windows (#552, #799).
 unsafe extern "system" fn ask_missing(h: HWND, msg: LPARAM) -> i32 {
+    if argus::keep_control(h) { return 1; }
     if !TAPPS.with_borrow(|t| t.iter().any(|x| x.hwnd == h && x.pid == window_pid(h))) {
         PostMessageW(h, msg as u32, 0, 0);
     }
     1
 }
 
+// Neither HWND_BROADCAST nor EnumWindows reaches a message-only tray owner.
+fn message_windows() -> impl Iterator<Item = HWND> {
+    let mut h = null_mut();
+    std::iter::from_fn(move || {
+        h = unsafe { FindWindowExW(HWND_MESSAGE, h, null(), null()) };
+        (!h.is_null()).then_some(h)
+    })
+}
+
 pub(crate) unsafe fn announce() {
     let msg = RegisterWindowMessageW(wide("TaskbarCreated").as_ptr());
-    if HOST.get().is_null() || TAPPS.with_borrow(|t| t.is_empty()) {
+    if msg == 0 { return; }
+    let all = HOST.get().is_null() || TAPPS.with_borrow(|t| t.is_empty());
+    if all {
         PostMessageW(HWND_BROADCAST, msg, 0, 0); // handing back to Explorer, or starting fresh
     } else {
         EnumWindows(Some(ask_missing), msg as LPARAM);
+    }
+    for h in message_windows() {
+        if all {
+            PostMessageW(h, msg, 0, 0);
+        } else {
+            ask_missing(h, msg as LPARAM);
+        }
     }
 }
 
 pub(crate) fn hide_onedrive() -> bool {
     // topbar.cfg sits next to the exe (the launcher writes it); no file or no line = OneDrive hidden
     std::env::current_exe().ok().and_then(|e| std::fs::read_to_string(e.with_file_name("topbar.cfg")).ok()).is_none_or(|c| !c.contains("hide_onedrive=0"))
+}
+
+/// Tray icons the user chose to hide, from topbar-hide-tray-icons.txt (in %APPDATA%, like the other settings): one icon
+/// per line, either the owner's exe name ("steam.exe") or the icon's GUID as 32 hex digits; "#" starts a comment.
+/// Most apps register with a zero GUID, so those are matched by exe name only.
+pub(crate) fn hidden_by_user(guid: &[u8; 16], exe: &str) -> bool {
+    std::fs::read_to_string(appdata_file("topbar-hide-tray-icons.txt")).is_ok_and(|c| hidden_line(&c, guid, exe))
+}
+
+fn hidden_line(content: &str, guid: &[u8; 16], exe: &str) -> bool {
+    let hex: String = guid.iter().map(|b| format!("{b:02x}")).collect();
+    content
+        .lines()
+        .map(|l| l.split('#').next().unwrap_or("").trim())
+        .filter(|l| !l.is_empty())
+        .any(|l| l.eq_ignore_ascii_case(exe) || (*guid != [0; 16] && l.eq_ignore_ascii_case(&hex)))
 }
 
 /// Explorer's volume, network and power icons ({7820AE73/74/75-23E3-4229-82C1-E41CB67D5B9C}): the bar draws those itself.
@@ -203,7 +240,7 @@ fn own_icon(guid: &[u8; 16]) -> bool {
 pub(crate) const TRAY_DATA: usize = 964;
 
 /// The process that owns a window, 0 when it is gone.
-unsafe fn window_pid(h: HWND) -> u32 {
+pub(super) unsafe fn window_pid(h: HWND) -> u32 {
     let mut pid = 0;
     GetWindowThreadProcessId(h, &mut pid);
     pid
@@ -270,6 +307,9 @@ pub(crate) unsafe fn tray_msg(d: &[u8]) -> (bool, bool) {
                         let n = exe.rsplit('\\').next().unwrap_or("");
                         if (n == "explorer.exe" && own_icon(&guid)) || n == "topbar.exe" || (n == "onedrive.exe" && hide_onedrive()) {
                             return true; // the system's own icons are drawn by the bar itself; report success so they don't retry
+                        }
+                        if hidden_by_user(&guid, n) {
+                            return true; // the user hid this icon (topbar-hide-tray-icons.txt, #1214)
                         }
                         // TaskbarCreated can change the window (#799). Intel Graphics Software also
                         // re-registers its single icon with a new uid on the same window.
@@ -609,7 +649,7 @@ pub(crate) unsafe fn tray_click(t: (HWND, u32, u32, u32), left: bool) {
 /// Indices into TAPPS of the icons kept on the bar; the rest live in the chevron flyout ("every icon" keeps none there).
 pub(crate) fn bar_idx() -> Vec<usize> {
     let shown = SHOWN.with_borrow(|s| s.clone());
-    let all = i18n::style::tray_all();
+    let all = show_all_icons();
     TAPPS.with_borrow(|t| {
         let mut v: Vec<usize> = t.iter().enumerate().filter(|(_, x)| !x.hidden && (all || shown.as_ref().is_some_and(|s| s.contains(&x.key)))).map(|(i, _)| i).collect();
         // the saved list is also the order (#821); icons not in it keep the order they registered in, after the others
@@ -674,6 +714,18 @@ pub(crate) fn tray_slot(k: usize, chevron: bool) -> usize {
     k + usize::from(chevron)
 }
 
+// Overflow fixtures need an overflow even on machines configured to show every icon.
+#[cfg(test)]
+thread_local! {
+    pub(super) static TEST_SHOW_ALL: Cell<Option<bool>> = const { Cell::new(None) };
+}
+
+fn show_all_icons() -> bool {
+    #[cfg(test)]
+    if let Some(all) = TEST_SHOW_ALL.get() { return all; }
+    i18n::style::tray_all()
+}
+
 /// Indices into TAPPS of the icons only the flyout shows (everything not kept on the bar).
 pub(crate) fn over_idx() -> Vec<usize> {
     let bar = bar_idx();
@@ -704,6 +756,17 @@ pub(crate) fn toggle_shown(key: &str) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_hide_list_matches_by_exe_name_or_guid() {
+        let g = [1u8; 16];
+        let hex: String = g.iter().map(|b| format!("{b:02x}")).collect();
+        assert!(hidden_line("steam.exe", &[0; 16], "steam.exe"));
+        assert!(hidden_line("STEAM.EXE", &[0; 16], "steam.exe"), "exe names compare case-insensitively");
+        assert!(hidden_line(&format!("# mine\n{hex}\n"), &g, "other.exe"));
+        assert!(!hidden_line("00000000000000000000000000000000", &[0; 16], "x.exe"), "a zero GUID is no identity");
+        assert!(!hidden_line("# steam.exe\n", &[0; 16], "steam.exe"), "a comment hides nothing");
+    }
 
     #[test]
     fn the_chevron_takes_a_slot_only_when_it_has_icons_to_show() {
@@ -852,6 +915,18 @@ mod tests {
             assert_eq!(seen[1], (9, WM_RBUTTONUP as isize));
             assert_eq!(seen[2], (9, WM_CONTEXTMENU as isize));
             DestroyWindow(owner);
+        }
+    }
+
+    #[test]
+    fn finds_a_message_only_tray_owner_without_broadcasting() {
+        unsafe {
+            let owner = CreateWindowExW(0, wide("STATIC").as_ptr(), null(), 0,
+                0, 0, 0, 0, HWND_MESSAGE, null_mut(), GetModuleHandleW(null()), null());
+            assert!(!owner.is_null());
+            let found = message_windows().any(|h| h == owner);
+            DestroyWindow(owner);
+            assert!(found);
         }
     }
 
@@ -1011,6 +1086,7 @@ mod tests {
 
     #[test]
     fn icon_query_uses_the_drawn_slot_in_the_bar_or_overflow() {
+        let prior_all = TEST_SHOW_ALL.replace(Some(false));
         unsafe {
             let make_window = |x, y| {
                 CreateWindowExW(WS_EX_NOACTIVATE, wide("STATIC").as_ptr(), null(),
@@ -1052,6 +1128,7 @@ mod tests {
             DestroyWindow(overflow);
             DestroyWindow(bar);
         }
+        TEST_SHOW_ALL.set(prior_all);
     }
 
     #[test]

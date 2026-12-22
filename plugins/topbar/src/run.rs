@@ -379,13 +379,18 @@ pub(crate) unsafe extern "system" fn kb_hook(n: i32, w: WPARAM, l: LPARAM) -> LR
                 WIN_ALONE.store(false, Relaxed); // Win+L release goes to the Secure Desktop
             }
         } else if !matches!(k.vkCode as u16, VK_LWIN | VK_RWIN) && down0 && k.flags & LLKHF_INJECTED == 0 {
-            // a lost release leaves Win held: typing G then opened the Game Bar (#308)
+            // a lost release leaves Win held: typing G then opened the Game Bar (#308). Win+V's panel steals the keyboard
+            // while Win is mid-release and can leave it held the same way: swallow the key that catches the stuck state, so
+            // it is not read as a Win+shortcut (typing e opened Explorer, Win+E) while the release lands.
             let sys = (GetAsyncKeyState(VK_LWIN as i32) < 0) as u8 | ((GetAsyncKeyState(VK_RWIN as i32) < 0) as u8) << 1;
             let stuck = stuck_win(next_win, sys);
-            for (bit, vk) in [(1, VK_LWIN), (2, VK_RWIN)] {
-                if stuck & bit != 0 {
-                    queue_release(vk, true);
+            if stuck != 0 {
+                for (bit, vk) in [(1, VK_LWIN), (2, VK_RWIN)] {
+                    if stuck & bit != 0 {
+                        queue_release(vk, true);
+                    }
                 }
+                return 1;
             }
         }
         if k.flags & LLKHF_INJECTED == 0 {
@@ -408,6 +413,20 @@ pub(crate) unsafe extern "system" fn kb_hook(n: i32, w: WPARAM, l: LPARAM) -> LR
             if REMOTE_FG.load(Relaxed) && !SWITCHING.load(Relaxed) {
                 WIN_ALONE.store(false, Relaxed);
                 return CallNextHookEx(null_mut(), n, w, l);
+            }
+            // The clipboard panel is WS_EX_NOACTIVATE: it never owns the focus, so its navigation keys
+            // must be routed here instead of arriving as WM_KEYDOWN. Eat them so the window behind it
+            // (Start's search box, an input field) does not act on the same press.
+            if down0
+                && crate::hist::is_open()
+                && GetAsyncKeyState(VK_LWIN as i32) >= 0
+                && GetAsyncKeyState(VK_RWIN as i32) >= 0
+                && GetAsyncKeyState(VK_CONTROL as i32) >= 0
+                && GetAsyncKeyState(VK_MENU as i32) >= 0
+                && matches!(k.vkCode as u16, VK_UP | VK_DOWN | VK_RETURN | VK_DELETE | VK_ESCAPE)
+            {
+                crate::hist::forward_key(k.vkCode as u16);
+                return 1;
             }
             // Win+Shift+S is our own region clipper (also under Explorer); without explorer nobody opens the screen
             // capture either: PrtSc (when Windows is set to snip with it; otherwise it copies the screen by itself) does it here
@@ -450,6 +469,14 @@ pub(crate) unsafe extern "system" fn kb_hook(n: i32, w: WPARAM, l: LPARAM) -> LR
                     eat_win();
                     TILE_VK.store(k.vkCode, Relaxed);
                     PostMessageW(BAR.load(Relaxed) as HWND, TILE_WINDOWS, 0, 0);
+                }
+                return 1;
+            }
+            // Win+Shift+R: record the screen, or end the recording
+            if crate::snip::records(opt(Opt::NoSnip) != 0, sc::cached(Action::BarRecord), cur, k.vkCode) {
+                if down0 && WIN_HELD.swap(k.vkCode, Relaxed) != k.vkCode {
+                    eat_win();
+                    PostMessageW(BAR.load(Relaxed) as HWND, SNIP, 6, 0);
                 }
                 return 1;
             }
@@ -531,7 +558,8 @@ pub(crate) unsafe extern "system" fn kb_hook(n: i32, w: WPARAM, l: LPARAM) -> LR
                             eat_win();
                             match act {
                                 ShellHook::Files => { std::thread::spawn(|| unsafe { open(&wide(winrust_common::THIS_PC)); }); }
-                                ShellHook::Desktop => { std::thread::spawn(winrust_common::desktop::toggle); }
+                                // Show desktop: the shortcut alone may be primary-only (setting read on each press)
+                                ShellHook::Desktop => { std::thread::spawn(winrust_common::desktop::toggle_shortcut); }
                                 ShellHook::Settings => { std::thread::spawn(|| winrust_common::settings::open("ms-settings:")); }
                                 ShellHook::Terminal => { std::thread::spawn(|| unsafe { open_terminal(); }); }
                             }
@@ -988,6 +1016,33 @@ mod tests {
         assert!(!owns_shell_hook(ShellHook::Files, true, false)); // default Win+E goes to Windows / Arke
         assert!(owns_shell_hook(ShellHook::Desktop, true, false));
         assert!(owns_shell_hook(ShellHook::Terminal, true, false));
+    }
+
+    #[test]
+    fn show_desktop_shortcut_picks_primary_only_when_opted_in() {
+        use super::{match_shell_hook, owns_shell_hook, ShellHook};
+        use crate::i18n::shortcuts::{defaults, Action, Shortcut, MOD_CONTROL, MOD_SHIFT, MOD_WIN, NONE};
+        use winrust_common::desktop::{shortcut_action, toggle, toggle_primary};
+        let all: fn() = toggle;
+        let primary: fn() = toggle_primary;
+        // default Win+D and a user's remap both reach the Desktop hook, which the bar owns
+        let t = defaults();
+        let mut remap = t;
+        remap[Action::ShellShowDesktop as usize] = Shortcut::new(MOD_CONTROL | MOD_SHIFT, b'M' as u32);
+        for (table, cur, vk) in [(&t, MOD_WIN, b'D' as u32), (&remap, MOD_CONTROL | MOD_SHIFT, b'M' as u32)] {
+            let hook = match_shell_hook(table, cur, vk);
+            assert_eq!(hook, Some(ShellHook::Desktop));
+            assert!(owns_shell_hook(hook.unwrap(), true, false));
+        }
+        assert_eq!(match_shell_hook(&remap, MOD_WIN, b'D' as u32), None); // remapped away: Win+D is not ours
+        let mut off = t;
+        off[Action::ShellShowDesktop as usize] = NONE;
+        assert_eq!(match_shell_hook(&off, MOD_WIN, b'D' as u32), None);
+        // the hook's worker dispatches through this selector: every monitor by default, the primary one when opted in
+        assert!(std::ptr::fn_addr_eq(shortcut_action(false), all));
+        assert!(std::ptr::fn_addr_eq(shortcut_action(true), primary));
+        assert!(!std::ptr::fn_addr_eq(shortcut_action(false), primary));
+        assert!(!std::ptr::fn_addr_eq(shortcut_action(true), all));
     }
 }
 

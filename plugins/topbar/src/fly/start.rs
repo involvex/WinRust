@@ -135,7 +135,7 @@ fn fav_full() -> i32 { if fav_show() { FAV_H + FAV_ROW * (fav_rows() - 1) } else
 // The macOS style's Start: narrower, rows a little lower, the list led by the recent apps under a caption, and a
 // column of places and tools at its right while nothing is typed.
 /// Start's width in logical px.
-pub(super) fn start_w() -> i32 { if crate::mac() { 500 } else { 560 } }
+pub(super) fn start_w() -> i32 { if crate::mac() { 500 } else if i18n::style::style() == i18n::style::Style::Win7 { win7::WIN7_W } else { 560 } }
 /// One row of the list.
 pub(super) fn row_h() -> i32 { if crate::mac() { 36 } else { 40 } }
 /// Start's height below its app list.
@@ -153,6 +153,13 @@ pub(super) const LINK_PAD: i32 = 8; // above the first link and under the last
 pub(super) fn links() -> Vec<usize> {
     let mut v = i18n::style::start_links(i18n::style::glass_cfg().links);
     v.truncate(((start_h() - fav_y() - fav_full() - foot() - LINK_PAD) / LINK_H).max(0) as usize);
+    v
+}
+/// Win7 Start's right-column links: the configured list, cut to the rows that clear the shut-down button at height h.
+pub(super) fn win7_links(h: i32) -> Vec<usize> {
+    let mut v = i18n::style::start_links(i18n::style::glass_cfg().links);
+    let n = win7::link_count(h, v.len());
+    v.truncate(n);
     v
 }
 /// The column is there in the macOS style while nothing is typed (results take the whole width) and Start is a list.
@@ -276,7 +283,7 @@ fn pin_name(p: &str) -> String {
     let stem = std::path::Path::new(p).file_stem().unwrap_or_default().to_string_lossy().to_string();
     let plain: String = stem.chars().take(1).flat_map(char::to_uppercase).chain(stem.chars().skip(1)).collect();
     if !p.to_lowercase().ends_with(".exe") {
-        return plain;
+        return winrust_common::tables::start_name(&plain).to_owned();
     }
     let exe = p.to_lowercase();
     let known = unsafe { crate::mac::real_name(&exe, null_mut(), "") };
@@ -351,6 +358,12 @@ pub(super) fn start_h() -> i32 {
         // while a search is typed
         let top = fav_y() + fav_full();
         return room.min(top + CAP_H + MAC_ROWS * row_h() + foot()).max(top + CAP_H + row_h() * 3 + foot());
+    }
+    if style() == i18n::style::Style::Win7 {
+        // Win7: two columns; the layout (win7.rs) moves its controls with the real height. Never taller than the
+        // room, even when it is shorter than WIN7_MIN_H (#474).
+        let hi = room.min(win7::WIN7_MAX_H);
+        return hi.max(win7::WIN7_MIN_H.min(hi)).max(1);
     }
     room.min(640 + fav_h()).max(list_y() + 40 * 3 + START_FOOT)
 }
@@ -444,7 +457,7 @@ pub fn load_apps() {
             } else if p.extension().is_some_and(|x| x.eq_ignore_ascii_case("lnk") || x.eq_ignore_ascii_case("appref-ms")) {
                 // .appref-ms: a ClickOnce app's Start entry (it has no .lnk, and the Apps folder ids below skip it)
                 let name = p.file_stem().unwrap_or_default().to_string_lossy().to_string();
-                let entry = AppEntry::new(name, wide(&p.to_string_lossy()), false);
+                let entry = AppEntry::new(winrust_common::tables::start_name(&name).to_owned(), wide(&p.to_string_lossy()), false);
                 if !entry.lower.contains("uninstall") {
                     // On Windows the directory enumeration already returned these timestamps.
                     if p.extension().is_some_and(|x| x.eq_ignore_ascii_case("lnk"))
@@ -768,8 +781,8 @@ pub(super) unsafe fn on_files(hw: HWND, hd: HDROP) {
     DragFinish(hd);
     note(&match added.len() {
         0 => t!("Уже в Пуске", "Already in Start", ja: "すでにスタートにあります", pt: "Já está no Iniciar", zh: "已在开始菜单中", es: "Ya está en Inicio", de: "Bereits im Start", fr: "Déjà dans Démarrer", tr: "Zaten Başlat'ta", tw: "已在開始功能表中").to_string(),
-        1 => format!("Added to Start: {}", added[0]),
-        n => format!("Added {n} items to Start"),
+        1 => winrust_common::tf!("Added to Start: {}", "Added to Start: {}", tw: "已將「{}」釘選到「開始」", added[0]),
+        n => winrust_common::tf!("Added {n} items to Start", "Added {n} items to Start", tw: "已將 {n} 個項目釘選到「開始」"),
     });
     KillTimer(hw, 6);
     InvalidateRect(hw, null(), 0);

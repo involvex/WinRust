@@ -31,6 +31,14 @@ pub(super) fn gb(bytes: u64) -> String {
 /// The page a name or an ms-settings: address points at; the first page when nothing matches.
 pub(super) fn page_for(arg: &str) -> usize {
     let a = arg.to_ascii_lowercase();
+    // "ms-settings:defaultapps" also contains another page's word "apps"
+    if a.contains("defaultapps") {
+        return DEFAULT_APPS_PAGE;
+    }
+    // "winrust-update://..." and "ms-settings:winrust-updates" also contain Windows Update's word "update"
+    if a.contains("winrust") {
+        return WINRUST_UPDATE_PAGE;
+    }
     PAGE_KEYS.iter().position(|ks| ks.iter().any(|k| a.contains(k))).unwrap_or(0)
 }
 

@@ -31,7 +31,7 @@ pub(super) unsafe fn look(row: usize) {
 fn ask_picture(dir: &Path, r: &mut Row, i: usize) {
     if r.thumb != -2 || r.hdr { return; }
     r.thumb = -1;
-    thumbq::THUMBS.push(thumbq::Ask { era: GEN.load(Relaxed), row: i, path: dir.join(&r.name), make: false });
+    thumbq::THUMBS.push(thumbq::Ask { era: wm::LISTING.current(), row: i, path: dir.join(&r.name), make: false });
 }
 
 thread_local! { static RETRY: std::cell::RefCell<Option<(usize, String, String)>> = const { std::cell::RefCell::new(None) }; } // a rename refused for bad characters: (row, name it was for, typed text) to reopen the editor on (#683)
@@ -68,7 +68,7 @@ pub(super) unsafe fn on_create(h: HWND) -> LRESULT {
             desk_alpha::attach(list);
             reload_wall();
             // like explorer's desktop: wallpaper apps look for a SHELLDLL_DefView under Progman
-            CreateWindowExW(0, w("SHELLDLL_DefView").as_ptr(), ptr::null(), WS_CHILD, 0, 0, 0, 0, h, 0 as _, inst, ptr::null());
+            CreateWindowExW(WS_EX_LAYERED, w("SHELLDLL_DefView").as_ptr(), ptr::null(), WS_CHILD, 0, 0, 0, 0, h, 0 as _, inst, ptr::null());
             watch_desktop(h as isize);
             SetTimer(h, 7, 2000, None); // live wallpaper on / off (desk::check_live)
         } else {
@@ -117,7 +117,7 @@ pub(super) unsafe fn on_create(h: HWND) -> LRESULT {
         let (start, pick) = if desk() { (sh::desktop_dirs().into_iter().next().unwrap_or_default(), None) } else { window_target() };
         load(h, start);
         // the list is still 0x0 here, so scrolling to the row now is lost: select it once the window is shown and sized
-        if let Some(name) = pick { PostMessageW(h, WM_SELECT, Box::into_raw(Box::new(name)) as usize, 0); }
+        if let Some(name) = pick { let _ = wm::SELECT.post(h as isize, name); }
         if desk() {
             use windows::Win32::UI::Shell::{FOLDERID_Desktop, FOLDERID_Documents, FOLDERID_Downloads, FOLDERID_Music, FOLDERID_Pictures, FOLDERID_Videos};
             let mut dirs: Vec<PathBuf> = [&FOLDERID_Desktop, &FOLDERID_Downloads, &FOLDERID_Documents, &FOLDERID_Pictures, &FOLDERID_Music, &FOLDERID_Videos].iter().filter_map(|id| sh::known_dir(id)).collect();
@@ -160,7 +160,7 @@ pub(super) unsafe fn on_ui(h: HWND, wp: WPARAM, lp: LPARAM) -> LRESULT {
                 let hw = h as usize; // HWND is not Send
                 std::thread::spawn(move || {
                     map_drive_dialog(hw as HWND);
-                    unsafe { PostMessageW(hw as HWND, ui::WM_UI, 7, 0) };
+                    unsafe { PostMessageW(hw as HWND, wm::WM_UI, 7, 0) };
                 });
             }
             20 => { if let Some(p) = ui::nav_path(lp as usize) { if is_bin(&p) { activate(h, p, true); } else { open_path(h, p); } } } // a folder in the left pane
@@ -220,8 +220,7 @@ unsafe fn renamed(h: HWND, i: usize, old: &str, from: &Path, new: &str, dir: &Pa
     SEEN_CHANGE.set(changed_at(dir)); // the folder's own change is this rename: do not reload and re-sort for it
     ABSORB_POLLS.set(2); // the folder's write time can land after the rename returns: take it late without a reload
     if is_dir && size != SIZE_UNKNOWN { remember_size(&dir.join(&stored), time, size); }
-    let payload = Box::into_raw(Box::new((i, stored)));
-    if PostMessageW(h, WM_RENAMED, payload as usize, 0) == 0 { show_renamed(*Box::from_raw(payload)); }
+    if let Err(payload) = wm::RENAMED.post(h as isize, (i, stored)) { show_renamed(payload); }
 }
 
 /// Shows the new name of row `i` after the rename box closed: the grouped icon list keeps its items' text outside
@@ -410,18 +409,18 @@ pub(super) unsafe fn on_notify(h: HWND, lp: LPARAM) -> LRESULT {
                     desk::drag_icon(h, list);
                 }
                 if !paths.is_empty() {
-                    if desk() { let p = (*(lp as *const NMLISTVIEW)).ptAction; desk::drag_start((p.x, p.y)); }
-                    let drag_bmp = if desk() {
-                        let i = put(list, LVM_GETNEXTITEM, usize::MAX, LVNI_SELECTED as isize);
-                        let sys = usize::try_from(i).map_or(-1, row_icon);
-                        let px = ui::sc(desk_metrics::desktop_metrics(desktop_scale()).0).max(1);
-                        (sys >= 0).then(|| desk_icons::make_drag_hbitmap(sys, px, paths.len()))
-                    } else { None };
-                    let r = sh::drag(h, list as _, &paths, drag_bmp);
+                    let is_desk = desk();
+                    if is_desk {
+                        let p = (*(lp as *const NMLISTVIEW)).ptAction;
+                        desk::drag_start((p.x, p.y));
+                        desk::drag_preview_begin(list);
+                    }
+                    // Desktop drags draw their own snapped target preview; the OLE drag gets no separate floating image.
+                    let r = if is_desk { sh::drag(h, std::ptr::null_mut(), &paths) } else { sh::drag(h, list as _, &paths) };
                     drag_log(&format!("drag finished: {r:?}"));
                     if desk() { desk::forget_if_cancelled(); }
                     // dropped on the desktop itself: the icons were moved (or went into a folder icon), no reload needed
-                    let handled = desk() && desk::drag_end(h, list);
+                    let handled = is_desk && desk::drag_end(h, list);
                     drag_log(&format!("moved on the desktop: {handled}"));
                     if !handled { reload(h); }
                 }
@@ -448,8 +447,7 @@ pub(super) unsafe fn on_notify(h: HWND, lp: LPARAM) -> LRESULT {
                     if let Some((at, for_name, typed)) = RETRY.with_borrow_mut(|r| r.take()) {
                         if idx == Some(at) && orig.as_deref() == Some(for_name.as_str()) {
                             // a refused rename reopening (#683): the typed text back in, selected to fix; posted so it lands after begin_rename's own label and selection
-                            let full = Box::into_raw(Box::new((w(&typed), usize::MAX))); // usize::MAX: select it all
-                            PostMessageW(e, WM_LABEL_FULL, 0, full as isize);
+                            let _ = wm::LABEL_FULL.post(e as isize, (w(&typed), usize::MAX)); // usize::MAX: select it all
                         }
                     }
                 }
@@ -569,6 +567,7 @@ fn resolve_explorer_shortcut(table: &winrust_common::shortcuts::Table, vk: u32, 
         Action::ExplorerRename,
         Action::ExplorerDelete,
         Action::ExplorerCopyPath,
+        Action::ExplorerPasteShortcut,
         Action::ExplorerNewFolder,
         Action::ExplorerToggleHidden,
         Action::ExplorerRefresh,
@@ -630,6 +629,11 @@ pub(super) unsafe fn handle_list_key(h: HWND, vk: u32, mods: u32) -> bool {
             }
             Action::ExplorerCopyPath => if !paths.is_empty() {
                 let _ = sh::clip_text(h, &path_text(&paths));
+            }
+            Action::ExplorerPasteShortcut => if !this_pc(&dir) && !in_zip() {
+                let made = paste_shortcuts(h, &dir);
+                reload(h);
+                if !desk() && !made.is_empty() { select_paths(&made); }
             }
             Action::ExplorerNewFolder => if !this_pc(&dir) && !in_zip() {
                 create_entry(h, &dir, true);
@@ -751,6 +755,10 @@ mod tests {
         assert_eq!(super::resolve_explorer_shortcut(&t, 0x43, MOD_CONTROL | MOD_SHIFT, false, false), Some(Action::ExplorerCopyPath));
         assert_eq!(super::resolve_explorer_shortcut(&t, 0x2E, 0, true, false), Some(Action::ExplorerDelete));
         assert_eq!(super::resolve_explorer_shortcut(&t, 0x43, MOD_CONTROL | MOD_SHIFT, true, false), Some(Action::ExplorerCopyPath));
+        // Ctrl+Shift+V: Paste shortcut, in folders and on the desktop; plain Ctrl+V stays the fixed Paste key
+        assert_eq!(super::resolve_explorer_shortcut(&t, 0x56, MOD_CONTROL | MOD_SHIFT, false, false), Some(Action::ExplorerPasteShortcut));
+        assert_eq!(super::resolve_explorer_shortcut(&t, 0x56, MOD_CONTROL | MOD_SHIFT, true, false), Some(Action::ExplorerPasteShortcut));
+        assert_eq!(super::resolve_explorer_shortcut(&t, 0x56, MOD_CONTROL, false, false), None);
 
         let mut custom = t;
         custom[Action::ExplorerCopyPath as usize] = Shortcut::new(MOD_CONTROL | MOD_SHIFT, 0x50);

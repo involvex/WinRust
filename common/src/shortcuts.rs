@@ -179,8 +179,12 @@ pub enum Tool {
 
 pub const TOOLS: [Tool; 6] = [Tool::Search, Tool::Topbar, Tool::Explorer, Tool::TaskMgr, Tool::PhotoView, Tool::WizTree];
 
-fn pf(rel: &str) -> bool {
-    std::env::var_os("ProgramFiles").is_some_and(|p| PathBuf::from(p).join(rel).is_file())
+pub(crate) fn program_file(rel: &str) -> PathBuf {
+    PathBuf::from(crate::launch::program_files_dir()).join(rel)
+}
+
+pub(crate) fn pf(rel: &str) -> bool {
+    program_file(rel).is_file()
 }
 
 fn user_bin(exe: &str) -> bool {
@@ -242,9 +246,8 @@ impl Tool {
             Tool::PhotoView => pf(r"photoview\photoview.exe"),
             Tool::WizTree => {
                 pf(r"winrust-disk\wiztree.exe")
-                    || std::env::var_os("ProgramFiles")
-                        .map(|p| PathBuf::from(p).join(r"wiztree\wiztree.exe"))
-                        .is_some_and(|p| p.is_file() && std::fs::read(p).is_ok_and(|b| b.windows(12).any(|w| w == b"WinRust Disk")))
+                    || std::fs::read(program_file(r"wiztree\wiztree.exe"))
+                        .is_ok_and(|b| b.windows(12).any(|w| w == b"WinRust Disk"))
             }
         }
     }
@@ -279,6 +282,7 @@ actions! {
     ShellOpenTerminal, "shell.open_terminal", Topbar, true, (W, 0x54), ("Открыть терминал", "Open terminal", "ターミナルを開く", "Abrir terminal", "打开终端", "開啟終端機");
     BarScreenshot, "topbar.screenshot", Topbar, true, (0, 0x2C), ("Снимок экрана", "Screenshot", "スクリーンショット", "Captura de tela", "屏幕截图", "螢幕擷取畫面");
     BarSnip, "topbar.snip", Topbar, true, (W | S, 0x53), ("Снимок области экрана", "Screen region snip", "画面の領域切り取り", "Captura de área da tela", "区域截图", "區域螢幕擷取");
+    BarRecord, "topbar.record", Topbar, true, (W | S, 0x52), ("Запись экрана", "Screen recording", "画面録画", "Gravação de tela", "屏幕录制", "螢幕錄製");
     BarClip, "topbar.clipboard", Topbar, true, (W, 0x56), ("История буфера обмена", "Clipboard history", "クリップボード履歴", "Histórico da área de transferência", "剪贴板历史", "剪貼簿歷程記錄");
     BarEmoji, "topbar.emoji", Topbar, true, (W, 0xBE), ("Панель эмодзи", "Emoji picker", "絵文字ピッカー", "Seletor de emojis", "表情符号面板", "表情符號面板");
     BarPowerMenu, "topbar.power_menu", Topbar, true, (W, 0x58), ("Меню опытного пользователя", "Power-user menu", "パワーユーザーメニュー", "Menu avançado", "高级用户菜单", "進階使用者選單");
@@ -309,6 +313,7 @@ actions! {
     ExplorerUndo, "explorer.undo", Explorer, false, (C, 0x5A), ("Отменить действие", "Undo", "元に戻す", "Desfazer", "撤销", "復原");
     ExplorerRedo, "explorer.redo", Explorer, false, (C, 0x59), ("Повторить действие", "Redo", "やり直す", "Refazer", "重做", "重做");
     ExplorerCopyPath, "explorer.copy_path", Explorer, false, (C | S, 0x43), ("Копировать путь", "Copy path", "パスをコピー", "Copiar caminho", "复制路径", "複製路徑");
+    ExplorerPasteShortcut, "explorer.paste_shortcut", Explorer, false, (C | S, 0x56), ("Вставить ярлык", "Paste shortcut", "ショートカットの貼り付け", "Colar atalho", "粘贴快捷方式", "貼上捷徑");
     ExplorerRefresh, "explorer.refresh", Explorer, false, (0, 0x74), ("Обновить", "Refresh", "更新", "Atualizar", "刷新", "重新整理");
     ExplorerQuickLook, "explorer.quick_look", Explorer, false, (0, 0x20), ("Быстрый просмотр", "Quick look", "クイックルック", "Visualização rápida", "快速预览", "快速預覽");
     ExplorerParent, "explorer.parent", Explorer, false, (0, 0x08), ("На уровень вверх", "Up one folder", "上のフォルダーへ", "Subir uma pasta", "返回上级文件夹", "移至上一層資料夾");
@@ -398,7 +403,8 @@ pub fn file() -> Option<PathBuf> {
     if let Some(p) = std::env::var_os("WINRUST_SHORTCUTS") {
         return Some(p.into());
     }
-    std::env::var_os("APPDATA").or_else(|| std::env::var_os("ProgramData")).map(|p| PathBuf::from(p).join("WinRust").join("shortcuts.txt"))
+    let base = std::env::var_os("APPDATA").map(PathBuf::from).unwrap_or_else(|| PathBuf::from(crate::launch::program_data_dir()));
+    Some(base.join("WinRust").join("shortcuts.txt"))
 }
 
 fn legacy_launcher_file() -> Option<PathBuf> {
@@ -503,17 +509,7 @@ pub fn allow_broadcast(hwnd: *mut core::ffi::c_void) {
 }
 
 fn write_atomic(path: &std::path::Path, text: &str) -> Result<(), String> {
-    if let Some(parent) = path.parent().filter(|p| !p.as_os_str().is_empty()) {
-        std::fs::create_dir_all(parent).map_err(|e| format!("{}: {e}", parent.display()))?;
-    }
-    let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("shortcuts.txt");
-    let tmp = path.with_file_name(format!("{name}.tmp.{}", std::process::id()));
-    std::fs::write(&tmp, text).map_err(|e| format!("{}: {e}", path.display()))?;
-    if let Err(e) = std::fs::rename(&tmp, path) {
-        let _ = std::fs::remove_file(&tmp);
-        return Err(format!("{}: {e}", path.display()));
-    }
-    Ok(())
+    crate::style::write_atomic_bytes(path, text.as_bytes()).map_err(|e| format!("{}: {e}", path.display()))
 }
 
 fn save(t: &Table) -> Result<(), String> {
@@ -556,9 +552,9 @@ pub fn current_mods() -> u32 {
 
 /// rust-shortcuts.exe: where the installer puts it, else next to this program (a development build).
 pub fn tool_exe() -> Option<PathBuf> {
-    let installed = std::env::var_os("ProgramFiles").map(|p| PathBuf::from(p).join(r"rust-shortcuts\rust-shortcuts.exe"));
+    let installed = PathBuf::from(crate::launch::program_files_dir()).join(r"rust-shortcuts\rust-shortcuts.exe");
     let beside = std::env::current_exe().ok().map(|e| e.with_file_name("rust-shortcuts.exe"));
-    [installed, beside].into_iter().flatten().find(|p| p.is_file())
+    [Some(installed), beside].into_iter().flatten().find(|p| p.is_file())
 }
 
 /// Opens the shortcut settings, on the page of `tool` (a tool id) when given. With the user's normal rights.

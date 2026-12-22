@@ -3,7 +3,9 @@ use crate::*;
 
 mod preview;
 
-const PREVIEW_USAGE: &str = "Usage: plugin-launcher install <plugin>...|all --dry-run --json";
+fn preview_usage() -> &'static str {
+    t!("Usage: plugin-launcher install <plugin>...|all --dry-run --json", "Usage: plugin-launcher install <plugin>...|all --dry-run --json", tw: "用法：plugin-launcher install <外掛程式>...|all --dry-run --json")
+}
 
 fn plugin_index(name: &str) -> Option<usize> {
     PLUGINS.iter().position(|p| p.name == name)
@@ -19,7 +21,7 @@ fn unknown_plugin(n: &str) -> String {
 
 fn install_preview(args: Result<Vec<&str>, ()>) -> i32 {
     let Ok(names) = args else {
-        eprintln!("{PREVIEW_USAGE}");
+        eprintln!("{}", preview_usage());
         return 2;
     };
     let indices = match install_indices(&names) {
@@ -39,7 +41,7 @@ fn install_preview(args: Result<Vec<&str>, ()>) -> i32 {
     match writeln!(stdout, "{document}").and_then(|_| stdout.flush()) {
         Ok(()) => 0,
         Err(error) => {
-            eprintln!("Could not write the install preview: {error}");
+            eprintln!("{}", winrust_common::tf!("Could not write the install preview: {error}", "Could not write the install preview: {error}", tw: "無法輸出安裝預覽：{error}"));
             1
         }
     }
@@ -179,6 +181,41 @@ pub(crate) fn cli(args: &[String]) -> i32 {
         },
         ["autoupdate"] => autoupdate(None),
         ["autoupdate", "apply"] => autoupdate_apply(),
+        ["autoupdate", "approved", ver] => autoupdate(Some(ver)),
+        ["autoupdate", "restart", "all"] => updater_ui::restart_all_stale().map(|n| format!("restarted {n}")),
+        ["autoupdate", "restart", id] => updater_ui::restart_component(id).map(|()| format!("restarted {id}")),
+        ["autoupdate", "watch"] => autoupdate_watch(),
+        ["autoupdate", "notify", "on"] => set_notify_only(true),
+        ["autoupdate", "notify", "off"] => set_notify_only(false),
+        #[cfg(debug_assertions)]
+        ["--debug-watch"] => autoupdate_watch_debug(10, &mut say),
+        #[cfg(debug_assertions)]
+        ["--debug-watch", secs] => match secs.parse::<u64>() {
+            Ok(n) => autoupdate_watch_debug(n, &mut say),
+            Err(_) => return { say("usage: WinRust Updater.exe --debug-watch [seconds]"); 2 },
+        },
+        #[cfg(debug_assertions)]
+        ["--debug-check"] => {
+            let online = internet_online();
+            let ver = tracked_version();
+            let comps: Vec<&str> = i18n::install::installed_components().into_iter().map(|(id, _)| id).collect();
+            let busy = i18n::install::is_fullscreen_or_busy();
+            let res = if online { probe_latest() } else { Ok(None) };
+            say(&format!("online={online} fullscreen_busy={busy} installed={ver} components={comps:?} probe={res:?}"));
+            Ok(String::new())
+        }
+        #[cfg(debug_assertions)]
+        ["--debug-notify"] => {
+            let shown = notify_ui::show("v0.8.8", false);
+            say(&format!("debug-notify: shown={shown} (false means suppressed due to fullscreen/busy mode)"));
+            Ok(String::new())
+        }
+        #[cfg(debug_assertions)]
+        ["--debug-notify", ver] => {
+            let shown = notify_ui::show(ver, false);
+            say(&format!("debug-notify: ver={ver} shown={shown}"));
+            Ok(String::new())
+        }
         // Settings > About > Check for updates: the answer in a box, the caller has no console
         ["autoupdate", "now"] => {
             let r = manual_check(|new| {
@@ -203,7 +240,7 @@ pub(crate) fn cli(args: &[String]) -> i32 {
         },
         ["rollback"] if yes => rollback(),
         ["rollback"] => return { say(t!("Удаляет все установленные плагины. Повторите с --yes.", "Removes every installed plugin. Repeat with --yes.", ja: "インストール済みのプラグインをすべて削除します。--yes を付けてやり直してください。", pt: "Remove todos os plugins instalados. Repita com --yes.", zh: "会移除所有已安装的插件。请加上 --yes 重新执行。", es: "Quita todos los plugins instalados. Repite con --yes para instalar.", de: "Entfernt jedes installierte Plugin. Mit --yes wiederholen.", fr: "Supprime tous les composants installés. Relancez avec --yes.", tr: "Bütün pluginler yok olacak emin misin?. Eminsen --yes yaz", tw: "將移除所有已安裝的外掛程式。請加上 --yes 重新執行。")); 2 },
-        _ => return { say(usage); say(PREVIEW_USAGE); 2 },
+        _ => return { say(usage); say(preview_usage()); 2 },
     };
     match result {
         Ok(m) => { say(&m); 0 }

@@ -397,7 +397,7 @@ pub fn start_thumbs(main: isize) {
         std::thread::spawn(move || unsafe {
             let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
             loop {
-                let Ask { era, row, path, make } = THUMBS.next(|| super::GEN.load(std::sync::atomic::Ordering::Relaxed));
+                let Ask { era, row, path, make } = THUMBS.next(|| super::wm::LISTING.current());
                 let t = super::thumb();
                 let Some(bmp) = picture(&path, t, make) else {
                     // not in Windows' cache: its turn comes after those on screen that are
@@ -407,8 +407,9 @@ pub fn start_thumbs(main: isize) {
                 let padded = pad(bmp.0, t);
                 windows_sys::Win32::Graphics::Gdi::DeleteObject(bmp.0 as _);
                 if padded.is_null() { continue; }
-                let b = Box::new((era, row, padded as isize));
-                let _ = PostMessageW(Some(HWND(main as *mut c_void)), super::WM_THUMB, WPARAM(Box::into_raw(b) as usize), LPARAM(0));
+                if let Err((_, _, bmp)) = super::wm::THUMB.post(main, (era, row, padded as isize)) {
+                    windows_sys::Win32::Graphics::Gdi::DeleteObject(bmp as _);
+                }
             }
         });
     }
@@ -527,6 +528,12 @@ pub fn can_paste() -> bool {
     }
 }
 
+/// Files or folders with paths on the clipboard: what "Paste shortcut" can point shortcuts at. Shell items and virtual
+/// files (a phone's, RDP's) have no path for a `.lnk`, so they leave it greyed out.
+pub fn can_paste_link() -> bool {
+    unsafe { IsClipboardFormatAvailable(CF_HDROP.0 as u32).is_ok() }
+}
+
 pub fn clip_get() -> Option<(Vec<PathBuf>, bool)> {
     unsafe {
         let o = OleGetClipboard().ok()?;
@@ -575,7 +582,13 @@ fn selection_ui<T: Interface>(h: HWND, paths: &[PathBuf], desktop: bool) -> Resu
         for p in paths {
             abs.0.push(SHGetIDListFromObject(&item(p)?)?);
         }
-        if desktop && paths.windows(2).any(|p| p[0].parent() != p[1].parent()) {
+        let mixed = || paths.windows(2).any(|p| p[0].parent() != p[1].parent());
+        if !desktop && T::IID == IDataObject::IID && mixed() && paths.iter().all(|p| p.is_absolute()) {
+            // An empty desktop PIDL lets CIDLData take absolute IDs from different search-result folders.
+            let ids: Vec<_> = abs.0.iter().map(|p| p.cast_const()).collect();
+            return CIDLData_CreateFromIDArray(&ITEMIDLIST::default(), Some(&ids))?.cast();
+        }
+        if desktop && mixed() {
             // User and Public Desktop files have different filesystem parents. Binding a Public Desktop
             // child ID to the first item's folder can target another file with the same name.
             // Parse each path through the Desktop folder so its PIDL is a real Desktop child on every Windows
@@ -1033,8 +1046,11 @@ fn mixed_desktop_selection_keeps_same_named_files_distinct() {
         // the shell answers with long names, TEMP may be a short one (RUNNER~1 on CI)
         let real = |v: &[PathBuf]| { let mut v: Vec<PathBuf> = v.iter().map(|p| fs::canonicalize(p).unwrap()).collect(); v.sort(); v };
         let (got, want) = (real(&selected), real(&paths));
+        let search: IDataObject = selection_ui(HWND::default(), &paths, false).unwrap();
+        let search = real(&hdrop_paths(&search).unwrap());
         fs::remove_dir_all(root).unwrap();
         assert_eq!(got, want);
+        assert_eq!(search, want);
         loaded.ok().unwrap();
         assert!(menu_items > 0);
     }
@@ -1115,20 +1131,16 @@ mod menu_hang_tests {
     }
 }
 
-/// Starts an OLE drag of `paths` with an Explorer-style translucent drag ghost (blocks until dropped).
-pub fn drag(h: *mut c_void, list: *mut c_void, paths: &[PathBuf], drag_bmp: Option<(*mut c_void, i32, i32)>) -> Result<()> {
+/// Starts an OLE drag of `paths`. A non-null `list` supplies the shell's default drag image; desktop icon drags
+/// pass null and draw their own live, snapped target preview.
+pub fn drag(h: *mut c_void, list: *mut c_void, paths: &[PathBuf]) -> Result<()> {
     unsafe {
         let hwnd = HWND(h);
         let data: IDataObject = ui(hwnd, paths)?;
-        if let Ok(helper) = CoCreateInstance::<_, IDragSourceHelper>(&CLSID_DragDropHelper, None, CLSCTX_INPROC_SERVER) {
-            if let Some((hbmp, bw, bh)) = drag_bmp.filter(|(b, w, h)| !b.is_null() && *w > 0 && *h > 0) {
-                let shdi = SHDRAGIMAGE { sizeDragImage: SIZE { cx: bw, cy: bh }, ptOffset: POINT { x: bw / 2, y: bh / 2 }, hbmpDragImage: windows::Win32::Graphics::Gdi::HBITMAP(hbmp), crColorKey: COLORREF(0x00FF_00FF) };
-                if helper.InitializeFromBitmap(&shdi, &data).is_err() { let _ = windows::Win32::Graphics::Gdi::DeleteObject(windows::Win32::Graphics::Gdi::HGDIOBJ(hbmp)); }
-            } else if !list.is_null() {
+        if !list.is_null() {
+            if let Ok(helper) = CoCreateInstance::<_, IDragSourceHelper>(&CLSID_DragDropHelper, None, CLSCTX_INPROC_SERVER) {
                 let _ = helper.InitializeFromWindow(Some(HWND(list)), None, &data);
             }
-        } else if let Some((hbmp, ..)) = drag_bmp.filter(|(b, ..)| !b.is_null()) {
-            let _ = windows::Win32::Graphics::Gdi::DeleteObject(windows::Win32::Graphics::Gdi::HGDIOBJ(hbmp));
         }
         SHDoDragDrop(Some(hwnd), &data, None, DROPEFFECT_COPY | DROPEFFECT_MOVE | DROPEFFECT_LINK)?;
         Ok(())
@@ -1313,6 +1325,9 @@ impl IDropTarget_Impl for DropT_Impl {
         Ok(())
     }
     fn DragOver(&self, k: MODIFIERKEYS_FLAGS, pt: &POINTL, e: *mut DROPEFFECT) -> Result<()> {
+        if super::desk::dragging() && self.own == super::ST.with_borrow(|st| st.list as isize) {
+            super::desk::drag_update_preview_at((pt.x, pt.y));
+        }
         unsafe {
             self.offer(k, pt, e);
             if let Some(h) = &self.helper { let p = POINT { x: pt.x, y: pt.y }; let _ = h.DragOver(&p, *e); }
@@ -1321,6 +1336,10 @@ impl IDropTarget_Impl for DropT_Impl {
     }
     fn DragLeave(&self) -> Result<()> {
         self.unlight();
+        if super::desk::dragging() {
+            let list = super::ST.with_borrow(|st| st.list);
+            if self.own == list as isize { super::desk::hide_preview_ghost(list); }
+        }
         if let Some(h) = &self.helper { unsafe { let _ = h.DragLeave(); } }
         Ok(())
     }
@@ -1493,7 +1512,7 @@ impl TabDrop {
             Some((j, since)) if j == i => {
                 if i != active && since.elapsed().as_millis() > 700 {
                     // the tab opens under the pointer, like a browser's
-                    unsafe { let _ = PostMessageW(Some(HWND(self.main as *mut c_void)), super::ui::WM_UI, WPARAM(1), LPARAM(i as isize)); }
+                    unsafe { let _ = PostMessageW(Some(HWND(self.main as *mut c_void)), super::wm::WM_UI, WPARAM(1), LPARAM(i as isize)); }
                     OVER.set(None);
                 }
             }
