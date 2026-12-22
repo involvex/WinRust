@@ -210,10 +210,20 @@ pub unsafe fn others() -> Vec<[i32; 4]> {
     monitors().into_iter().map(|(m, ..)| m).collect()
 }
 
-/// Every monitor but the main bar's one and its current work area, for the drift check in main.
-pub(crate) unsafe fn work_areas() -> Vec<([i32; 4], [i32; 4])> {
-    if !enabled() { return Vec::new(); }
-    with_bar()
+/// The monitors that show one of Explorer's own taskbars (visible): their work area is Explorer's to reserve.
+unsafe fn taskbar_monitors() -> Vec<[i32; 4]> {
+    tray().into_iter().filter(|&t| !t.is_null() && IsWindowVisible(t) != 0).filter_map(|t| {
+        let mut mi: MONITORINFO = zeroed();
+        mi.cbSize = size_of::<MONITORINFO>() as u32;
+        (GetMonitorInfoW(MonitorFromWindow(t, MONITOR_DEFAULTTONEAREST), &mut mi) != 0).then_some([mi.rcMonitor.left, mi.rcMonitor.top, mi.rcMonitor.right, mi.rcMonitor.bottom])
+    }).collect()
+}
+
+/// Monitors other than the bar's own that get no WinRust bar and no visible Explorer taskbar, with their current work
+/// area. Their work area must be the whole monitor: a stale smaller area would shrink their maximized windows.
+unsafe fn free_work_areas(barred: &[[i32; 4]]) -> Vec<([i32; 4], [i32; 4])> {
+    let taskbars = taskbar_monitors();
+    monitors().into_iter().map(|(m, w, _)| (m, w)).filter(|(m, _)| workarea::free_monitor(*m, barred, &taskbars)).collect()
 }
 
 /// The other monitors that get a bar: all but the displays without a taskbar. (monitor rect, current work area)
@@ -251,13 +261,18 @@ fn height() -> i32 {
 /// `primary` is the primary monitor's (reserved, current) work area, `None` when it could not be read.
 pub(crate) unsafe fn drifted(primary: Option<([i32; 4], [i32; 4])>) -> bool {
     let autohide = i18n::style::autohide();
-    let others: Vec<([i32; 4], [i32; 4], i32)> = work_areas()
+    let bar_list = if enabled() { with_bar() } else { Vec::new() };
+    let barred: Vec<[i32; 4]> = bar_list.iter().map(|&(m, _)| m).collect();
+    let mut others: Vec<([i32; 4], [i32; 4], i32)> = bar_list
         .into_iter()
         .map(|(m, w)| {
             let strip = if autohide { 0 } else { let b = real_bar(m); b[3] - b[1] };
             (m, w, strip)
         })
         .collect();
+    for (m, w) in free_work_areas(&barred) {
+        others.push((m, w, 0)); // whole monitor: nothing reserves a strip there
+    }
     workarea::drifted(primary, &others, at_top())
 }
 
@@ -291,6 +306,11 @@ pub(crate) unsafe fn sync() {
         let strip = if i18n::style::autohide() { 0 } else { b[3] - b[1] };
         set_work_area(rect(work(m, strip, at_top())));
         InvalidateRect(w, null(), 0);
+    }
+    // Monitors without a WinRust bar and without a visible Explorer taskbar (the primary with the main bar on another
+    // monitor and "A bar on every monitor" off, or a display set to have no taskbar): give them their whole area back.
+    for (m, _) in free_work_areas(&want) {
+        set_work_area(rect(m));
     }
     update(BAR.load(Relaxed) as HWND);
 }
@@ -487,7 +507,7 @@ unsafe fn choose(hwnd: HWND) {
     let keys = kept(&kept_file(), monitor);
     let all: Vec<(String, String)> = TAPPS.with_borrow(|t| t.iter().filter(|x| !x.hidden).map(|x| (x.key.clone(), x.tip.lines().next().unwrap_or("").trim().to_string())).collect());
     let items = all.iter().map(|(key, tip)| fly::MItem::new(if tip.is_empty() { key.clone() } else { tip.clone() }).on(keys.contains(key))).collect();
-    let head = (null_mut(), "\u{E7F4}", t!("Значки на этом мониторе", "Icons on this monitor", ja: "このモニターのアイコン", pt: "Ícones neste monitor", zh: "此显示器上的图标", es: "Iconos en este monitor", de: "Symbole auf diesem Monitor", fr: "Icônes sur cet écran", tr: "Bu ekrandaki simgeler", tw: "此顯示器上的圖示").to_string(), t!("Нажмите, чтобы показать или убрать", "Click to show or hide", ja: "クリックで表示 / 非表示", pt: "Clique para mostrar ou ocultar", zh: "点击显示或隐藏", es: "Haz clic para mostrar u ocultar", de: "Klicken zum Ein- oder Ausblenden", fr: "Cliquez pour afficher ou masquer", tr: "Göstermek veya gizlemek için tıkla", tw: "按一下以顯示或隱藏").to_string());
+    let head = (null_mut(), "\u{E7F4}", t!("Значки на этом мониторе", "Icons on this monitor", ja: "このモニターのアイコン", pt: "Ícones neste monitor", zh: "此显示器上的图标", es: "Iconos en este monitor", de: "Symbole auf diesem Monitor", fr: "Icônes sur cet écran", tr: "Bu ekrandaki simgeler", tw: "此顯示器上的圖示", uk: "Значки на цьому моніторі").to_string(), t!("Нажмите, чтобы показать или убрать", "Click to show or hide", ja: "クリックで表示 / 非表示", pt: "Clique para mostrar ou ocultar", zh: "点击显示或隐藏", es: "Haz clic para mostrar u ocultar", de: "Klicken zum Ein- oder Ausblenden", fr: "Cliquez pour afficher ou masquer", tr: "Göstermek veya gizlemek için tıkla", tw: "按一下以顯示或隱藏", uk: "Натисніть, щоб показати або сховати").to_string());
     let mut b: RECT = zeroed();
     GetWindowRect(hwnd, &mut b);
     fly::menu((b.left + b.right) / 2, Some(head), items, move |i| {
@@ -691,7 +711,7 @@ unsafe fn paint(hwnd: HWND) {
             RECT { left, top, right: left + side.cell, bottom: bot }
         };
         if hot == CHEV {
-            fill(dc, cell(0), pal().hover, sc(8));
+            fill(dc, cell(0), tray::hover::color(), sc(8));
         }
         text(dc, if at_top() { "⌄" } else { "⌃" }, cell(0), pal().dim, DT_CENTER);
         let size = sc(crate::tray::tray_px());
@@ -699,7 +719,7 @@ unsafe fn paint(hwnd: HWND) {
             for (k, &i) in kept.iter().enumerate() {
                 let Some(app) = t.get(i) else { continue };
                 if hot == TAPP + k as i32 {
-                    fill(dc, cell(k + 1), pal().hover, sc(8));
+                    fill(dc, cell(k + 1), tray::hover::color(), sc(8));
                 }
                 let bounds = tray_icon_bounds(cr, &side, k, size);
                 icon_contrast::draw(dc, bounds.left, bounds.top, app.icon, size);
@@ -711,7 +731,7 @@ unsafe fn paint(hwnd: HWND) {
     if side.clock {
         let cb = RECT { left: cr.right - side.clock_w, top, right: cr.right - sc(6), bottom: bot };
         if hot == CLOCK {
-            fill(dc, cb, pal().hover, sc(8));
+            fill(dc, cb, tray::hover::color(), sc(8));
         }
         let (tm, dt) = clock_texts();
         SelectObject(dc, f_bold);
@@ -818,6 +838,9 @@ unsafe fn right_click(hwnd: HWND, x: i32) {
 
 unsafe extern "system" fn proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
     let x = (lp & 0xffff) as i16 as i32;
+    if matches!(msg, WM_MOUSELEAVE | WM_LBUTTONDOWN | WM_MBUTTONDOWN | WM_RBUTTONDOWN | WM_DESTROY) {
+        tray::hover::leave(hwnd);
+    }
     if matches!(msg, WM_LBUTTONDOWN | WM_LBUTTONUP) { drop_target::bar_press(msg == WM_LBUTTONDOWN); } // a held click of our own is no file drag
     // the pointer's x is in this bar's real pixels: the buttons are looked up at its monitor's own scale
     let over = || at_monitor(hwnd, || hit(hwnd, x));
@@ -847,6 +870,12 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> 
             TrackMouseEvent(&mut tme);
             let now = (hwnd, over());
             if HOT.replace(now) != now {
+                tray::hover::leave(hwnd);
+                if (TAPP..TAPP + 64).contains(&now.1) {
+                    tray::hover::start(hwnd, icons(hwnd).get((now.1 - TAPP) as usize).copied(), NONE);
+                } else if matches!(now.1, CLOCK | CHEV) {
+                    tray::hover::start(hwnd, None, if now.1 == CHEV { TAPP } else { CLOCK });
+                }
                 InvalidateRect(hwnd, null(), 0);
             }
         }

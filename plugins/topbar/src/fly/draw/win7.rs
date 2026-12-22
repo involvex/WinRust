@@ -58,7 +58,7 @@ const TOOL_PAD: i32 = 6;
 fn content_bottom(h: i32) -> i32 { h - FOOTER_H - FOOTER_PAD }
 
 /// Logical y of the bottom of the list area (the search box sits below it).
-fn rows_bottom(h: i32) -> i32 { content_bottom(h) - SEARCH_H - SEARCH_GAP }
+fn rows_bottom(h: i32) -> i32 { content_bottom(h) - if show_start_search() { SEARCH_H + SEARCH_GAP } else { 0 } }
 
 /// Logical height of the list area: the rows the left column shows at once.
 pub(crate) fn rows_avail(h: i32) -> i32 { (rows_bottom(h) - TOP_MARGIN).max(0) }
@@ -238,23 +238,24 @@ pub(crate) unsafe fn paint_start_win7(dc: HDC, _k: Kind, w: i32, h: i32, f_txt: 
     let dx = divider_x();
     fill(dc, RECT { left: dx, top: sc(TOP_MARGIN), right: dx + sc(1).max(1), bottom: sc(content_bottom(h)) }, mix(p.bg, p.text, 0.08), 0);
 
-    // ---- Search box at the bottom of the left column ----
-    let sr = search_rect(h);
-    let search_hot = over == Some(Act::Keyboard);
-    let field_base = mix(p.bg, 0, 0.20);
-    panel(dc, sr, field_base, mix(field_base, p.text, 0.14), sc(8));
-    SelectObject(dc, f_glyph);
-    text(dc, "\u{E721}", RECT { left: sr.left + sc(14), top: sr.top, right: sr.left + sc(40), bottom: sr.bottom }, p.dim, DT_CENTER | DT_VCENTER);
-    SelectObject(dc, f_txt);
-    let field = RECT { left: sr.left + sc(52), top: sr.top, right: sr.right - sc(KEYBOARD_W), bottom: sr.bottom };
-    if !ime::paint(dc, &q, field) {
-        text(dc, t!("Введите для поиска", "Type to search apps", ja: "アプリを検索", pt: "Digite para pesquisar apps", zh: "输入以搜索应用", cs: "Vyhledejte aplikace", es: "Escribe para buscar aplicaciones", de: "Zum Suchen nach Apps tippen", fr: "Saisissez du texte pour rechercher des applications", tr: "Uygulama aramak için yaz", tw: "輸入以搜尋應用程式", ko: "앱 검색"), field, p.dim, DT_LEFT | DT_VCENTER);
+    if show_start_search() {
+        // ---- Search box at the bottom of the left column ----
+        let sr = search_rect(h);
+        let search_hot = over == Some(Act::Keyboard);
+        let field_base = mix(p.bg, 0, 0.20);
+        panel(dc, sr, field_base, mix(field_base, p.text, 0.14), sc(8));
+        SelectObject(dc, f_glyph);
+        text(dc, "\u{E721}", RECT { left: sr.left + sc(14), top: sr.top, right: sr.left + sc(40), bottom: sr.bottom }, p.dim, DT_CENTER | DT_VCENTER);
+        SelectObject(dc, f_txt);
+        let field = RECT { left: sr.left + sc(52), top: sr.top, right: sr.right - sc(KEYBOARD_W), bottom: sr.bottom };
+        if !ime::paint(dc, &q, field) {
+            text(dc, t!("Введите для поиска", "Type to search apps", ja: "アプリを検索", pt: "Digite para pesquisar apps", zh: "输入以搜索应用", cs: "Vyhledejte aplikace", es: "Escribe para buscar aplicaciones", de: "Zum Suchen nach Apps tippen", fr: "Saisissez du texte pour rechercher des applications", tr: "Uygulama aramak için yaz", tw: "輸入以搜尋應用程式", ko: "앱 검색", uk: "Введіть для пошуку програм"), field, p.dim, DT_LEFT | DT_VCENTER);
+        }
+        let kr = keyboard_rect(h);
+        glow(dc, 1_009_900, search_hot, sr, field_base, p.hover, sc(8));
+        SelectObject(dc, f_glyph);
+        text(dc, "\u{E765}", kr, if search_hot { p.text } else { p.dim }, DT_CENTER | DT_VCENTER);
     }
-    let kr = keyboard_rect(h);
-    glow(dc, 1_009_900, search_hot, sr, field_base, p.hover, sc(8));
-    SelectObject(dc, f_glyph);
-    text(dc, "\u{E765}", kr, if search_hot { p.text } else { p.dim }, DT_CENTER | DT_VCENTER);
-
     // ---- Right column: system links ----
     for (j, &li) in crate::fly::win7_links(h).iter().enumerate() {
         let rc = link_rect(j, w);
@@ -357,7 +358,7 @@ unsafe fn draw_pinned_item(dc: HDC, rc: RECT, item: &crate::start_pins::StartIte
         }
         crate::start_pins::StartItem::Group { name, apps: members } => {
             draw_row_icon(dc, rc, members.first().map_or(null_mut(), |p| icon_of(p)), px);
-            let title = if name.trim().is_empty() { t!("Группа", "Group", ja: "グループ", pt: "Grupo", zh: "组", cs: "Skupina", es: "Grupo", de: "Gruppe", fr: "Groupe", tr: "Grup", tw: "群組", ko: "그룹") } else { name.as_str() };
+            let title = if name.trim().is_empty() { t!("Группа", "Group", ja: "グループ", pt: "Grupo", zh: "组", cs: "Skupina", es: "Grupo", de: "Gruppe", fr: "Groupe", tr: "Grup", tw: "群組", ko: "그룹", uk: "Група") } else { name.as_str() };
             text(dc, title, label(30), pal().text, DT_LEFT | DT_VCENTER | DT_END_ELLIPSIS);
             SelectObject(dc, f_glyph);
             text(dc, "\u{E76C}", RECT { left: rc.right - sc(30), top: rc.top, right: rc.right - sc(10), bottom: rc.bottom }, pal().dim, DT_CENTER | DT_VCENTER);
@@ -412,7 +413,7 @@ unsafe fn draw_footer(dc: HDC, w: i32, h: i32, f_small: HFONT, over: Option<Act>
         } else {
             let user = std::env::var("USERNAME").unwrap_or_default();
             if user.is_empty() {
-                t!("Войдите как", "Log on as", ja: "ユーザーとしてログオン", pt: "Logar como", zh: "以此用户身份登录", cs: "Přihlásit se jako", es: "Iniciar sesión como", de: "Anmelden als", fr: "Ouvrir une session en tant que", tr: "Oturum aç", tw: "以此使用者身分登入", ko: "다음으로 로그인").to_string()
+                t!("Войдите как", "Log on as", ja: "ユーザーとしてログオン", pt: "Logar como", zh: "以此用户身份登录", cs: "Přihlásit se jako", es: "Iniciar sesión como", de: "Anmelden als", fr: "Ouvrir une session en tant que", tr: "Oturum aç", tw: "以此使用者身分登入", ko: "다음으로 로그인", uk: "Увійдіть як").to_string()
             } else {
                 user
             }
